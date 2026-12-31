@@ -1,4 +1,4 @@
-"""Verify public revision entry and the intentionally unavailable sign-in page."""
+"""Verify public revision entry and the optional account page."""
 from pathlib import Path
 import json
 import posixpath
@@ -41,13 +41,21 @@ class HomepageTests(unittest.TestCase):
     def test_sign_in_has_no_named_credentials_and_stays_inert_without_its_controller(self):
         tags = Tags(course.outputs()['login.html']).tags
         forms = [a for t, a in tags if t == 'form']
-        self.assertEqual(len(forms), 1)
-        self.assertEqual(forms[0]['action'], 'login.html')
+        self.assertEqual({a['id'] for a in forms}, {'login-form', 'join-form', 'create-class', 'add-student'})
+        self.assertTrue(all(a.get('method') == 'post' and 'action' not in a for a in forms))
         fields = [a for t, a in tags if t == 'input']
-        self.assertEqual({a['type'] for a in fields}, {'email', 'password'})
+        by_id = {a['id']: a for a in fields}
+        self.assertEqual(by_id['login-email']['type'], 'email')
+        self.assertEqual(by_id['login-password']['type'], 'password')
+        for key in ['first-name', 'surname', 'login-email', 'login-password', 'student-email', 'join-code']:
+            self.assertIn('required', by_id[key])
+        self.assertNotIn('required', by_id['class-code'])
         self.assertTrue(all('name' not in a for a in fields))
         self.assertTrue(any(t == 'fieldset' and 'disabled' in a for t, a in tags))
-        self.assertTrue(any(t == 'script' and 'login-preview.js' in a.get('src', '') and 'defer' in a for t, a in tags))
+        self.assertTrue(any(t == 'script' and 'account.mjs' in a.get('src', '') and a['type'] == 'module' for t, a in tags))
+        csp = next(a['content'] for t, a in tags if a.get('http-equiv') == 'Content-Security-Policy')
+        self.assertIn("form-action 'none'", csp)
+        self.assertIn('connect-src https://api.csrevision.org.uk;', csp)
 
     def test_sign_in_failure_and_revision_exit_are_accessible(self):
         html = course.outputs()['login.html']
@@ -56,7 +64,8 @@ class HomepageTests(unittest.TestCase):
         self.assertEqual(message['role'], 'alert')
         self.assertEqual(message['tabindex'], '-1')
         self.assertIn('hidden', message)
-        self.assertIn('Sign-in is not available yet.', html)
+        self.assertTrue(any(a.get('id') == 'account-notice' and a.get('role') == 'status' for t, a in tags))
+        self.assertIn('Continue without signing in', html)
         self.assertTrue(any(t == 'a' and a.get('href') == HUB for t, a in tags))
         self.assertFalse(any(t in {'iframe', 'pre', 'code'} for t, _ in tags))
 

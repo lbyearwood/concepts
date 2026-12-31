@@ -1,0 +1,70 @@
+# CSRevision accounts and classes
+
+The public login page uses a Cloudflare Worker at `https://api.csrevision.org.uk`.
+The Worker owns the D1 database and issues sessions. The Pages job packages only
+the public pages, resources and data. It does not deploy or configure the Worker.
+
+## Accounts
+
+The registration form collects first name, surname, email and a password. The
+class code is optional. A wrong code leaves a working account with a chance to
+retry. An email is a unique, case-insensitive username. Mailbox ownership is
+unverified. There is no email delivery or password recovery in this release.
+Confirm who owns a registration before using it for class administration.
+
+The form requests a minimum of 15 characters. The browser derives a 256-bit key
+with PBKDF2-SHA256, 600,000 iterations and a site and email-specific salt.
+This key is equivalent to a password. Treat it as a credential and never log it.
+The Worker verifies it with a keyed HMAC, a per-user random salt and the user ID.
+D1 stores the verifier, the salt, the user's profile, class data and hashed
+session identifiers. Opaque session cookies are Secure, HttpOnly, host-only and
+SameSite Strict with a 12-hour lifetime. Sign out removes the server session.
+The API requires the canonical site origin for account requests. The public
+health endpoint returns only readiness. Credentials, class codes, cookies,
+class lists and request bodies must stay out of site assets, Git, logs and QA.
+
+## Teacher access
+
+All new accounts start as students. There is no public role selection.
+An administrator must establish the teacher's identity independently and
+confirm the signed-in **Account reference** directly with the intended teacher.
+Check that both that reference and the exact email match one row. Never grant
+access by email alone, by signup order or by a class code. In the correct
+Cloudflare D1 database, use the verified values as parameters for both statements
+in a single transaction or batch. Revoke prior sessions as part of the grant.
+
+```sql
+UPDATE users SET is_teacher = 1 WHERE id = ? AND email = ?;
+DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE id = ? AND email = ?);
+```
+
+Sign in again. Choose **Create class** and record the new code in a private
+place. It appears once. Replacing it invalidates the previous code and retains
+members. A teacher can use **Add student** with a registered student's email
+without sending an invitation. Repeating the action keeps one membership. The
+teacher can see only the registers for their classes. A student can see only
+their own classes and can enter a code at registration or later.
+
+## Service maintenance
+
+Use Node 24 for `node --test tests/accounts.test.mjs`. Run both site builder
+checks and the full site tests before publishing. Check the Worker separately
+from the Pages build. Work in `backend/` with an authenticated Wrangler session
+for the CSRevision owner and check the configured database name and ID first.
+Use an isolated local database for tests. For a loopback preview use port 8787
+for the Worker and 8766 for the site, and replace the login page's connect-src
+in the local response only. Use fictional identities.
+
+The existing D1 database uses the EU jurisdiction. Run `wrangler deploy --dry-run`,
+review outstanding migrations, apply intended changes with
+`wrangler d1 migrations apply csrevision-accounts --remote` and deploy Worker
+changes with `wrangler deploy`. Keep the existing `ACCOUNT_PEPPER` secret. A
+replacement breaks existing passwords. Only a brand new installation uses a
+new random 32-byte secret via Wrangler's private secrets file option outside
+the checkout. Never store it in a public or synced folder. Keep workers.dev
+and preview URLs disabled. No changes to the main or www records are needed.
+
+Verify `GET /health`, the unauthenticated session and the rejection of
+unauthenticated changes over HTTPS. Publish the matching client by the
+repository's normal main-branch Pages workflow. Check the served revision,
+registration, sign-in, class access and sign-out. Never use pupil data for QA.

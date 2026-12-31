@@ -1,7 +1,8 @@
 # CSRevision
 
-A static teaching site at [csrevision.org.uk](https://csrevision.org.uk/), hosted
-by GitHub Pages from the `main` branch. Cloudflare manages the domain and DNS.
+GitHub Pages hosts the public revision resources at [csrevision.org.uk](https://csrevision.org.uk/)
+from `main`. Cloudflare manages DNS and runs the separate [accounts and classes API](docs/accounts.md).
+Students can still use the revision resources without an account.
 
 ## Custom domain
 

@@ -1,0 +1,107 @@
+import { authenticate, currentUser, join, limit, Problem, profile, signOut, teacherAction } from './accounts.mjs';
+
+const site = 'https://csrevision.org.uk';
+const methods = new Map([
+  ['/health', 'GET'], ['/session', 'GET'], ['/login', 'POST'], ['/register', 'POST'],
+  ['/logout', 'POST'], ['/classes/join', 'POST'], ['/classes', 'POST'],
+  ['/classes/code', 'POST'], ['/classes/add', 'POST'], ['/classes/members', 'POST']
+]);
+
+async function readJson(request) {
+  const type = request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+  if (type !== 'application/json') throw new Problem(415, 'invalid_request');
+  if (!request.body || Number(request.headers.get('Content-Length')) > 4096) throw new Problem(400, 'invalid_request');
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(4096);
+  let length = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (length + value.byteLength > bytes.length) {
+      await reader.cancel();
+      throw new Problem(413, 'invalid_request');
+    }
+    bytes.set(value, length);
+    length += value.byteLength;
+  }
+  try {
+    const parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length)));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch { /* Never echo malformed request content. */ }
+  throw new Problem(400, 'invalid_request');
+}
+
+async function handle(request, env, path) {
+  if (!env.DB || !env.ACCOUNT_LIMIT || !env.NETWORK_LIMIT || !env.ACCOUNT_PEPPER ||
+      env.ACCOUNT_PEPPER.length < 43) throw new Problem(503, 'unavailable');
+  if (path === '/health') {
+    await env.DB.prepare('SELECT u.id FROM users u JOIN sessions s ON s.user_id = u.id ' +
+      'JOIN memberships m ON m.user_id = u.id JOIN classes c ON c.id = m.class_id LIMIT 0').all();
+    return { body: { ready: true } };
+  }
+  if (path === '/session') {
+    const user = await currentUser(request, env.DB);
+    return { body: { account: user ? await profile(env.DB, user) : null } };
+  }
+  const data = await readJson(request);
+  if (path === '/logout') return signOut(request, env.DB);
+  await limit(env.NETWORK_LIMIT, request.headers.get('CF-Connecting-IP') || 'local');
+  if (path === '/register' || path === '/login') {
+    const registration = path === '/register';
+    const { user, cookie } = await authenticate(request, env, data, registration);
+    const provided = registration && typeof data.code === 'string' && data.code.trim();
+    const failedCode = !!provided && !await join(env.DB, user.id, data.code);
+    return { body: { account: await profile(env.DB, user), failedCode }, cookie };
+  }
+  const user = await currentUser(request, env.DB);
+  if (!user) throw new Problem(401, 'signed_out');
+  if (path === '/classes/join') {
+    if (user.teacher) throw new Problem(403, 'forbidden');
+    await limit(env.ACCOUNT_LIMIT, 'join:' + user.id);
+    if (!await join(env.DB, user.id, data.code)) throw new Problem(404, 'invalid_code');
+    return { body: { account: await profile(env.DB, user) } };
+  }
+  return { body: await teacherAction(env.DB, user, path, data) };
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const origin = request.headers.get('Origin');
+    const local = ['127.0.0.1', 'localhost'].includes(url.hostname);
+    const allowed = local ? 'http://' + url.hostname + ':8766' : site;
+    const headers = new Headers({
+      'Cache-Control': 'private, no-store',
+      'Content-Type': 'application/json; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
+      'Vary': 'Origin'
+    });
+    const reply = (body, status) => new Response(body ? JSON.stringify(body) : null, { status, headers });
+    if (origin === allowed) {
+      headers.set('Access-Control-Allow-Origin', allowed);
+      headers.set('Access-Control-Allow-Credentials', 'true');
+    } else if (path !== '/health' || origin) {
+      return reply({ error: 'forbidden' }, 403);
+    }
+    if (!methods.has(path) || url.search) return reply({ error: 'not_found' }, 404);
+    if (request.method === 'OPTIONS') {
+      headers.set('Access-Control-Allow-Methods', methods.get(path));
+      headers.set('Access-Control-Allow-Headers', 'Content-Type');
+      headers.set('Access-Control-Max-Age', '600');
+      return reply(null, 204);
+    }
+    if (request.method !== methods.get(path)) return reply({ error: 'method' }, 405);
+    try {
+      const result = await handle(request, env, path);
+      if (result.cookie) headers.set('Set-Cookie', result.cookie);
+      return reply(result.body, 200);
+    } catch (err) {
+      if (err instanceof Problem) {
+        if (err.status === 429) headers.set('Retry-After', '60');
+        return reply({ error: err.message }, err.status);
+      }
+      return reply({ error: 'unavailable' }, 503);
+    }
+  }
+};

@@ -1,0 +1,176 @@
+const utf8 = new TextEncoder();
+const hex = bytes => Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('');
+const randomHex = size => hex(crypto.getRandomValues(new Uint8Array(size)));
+const digest = async text => hex(await crypto.subtle.digest('SHA-256', utf8.encode(text)));
+const sessionCookie = '__Host-csr';
+const duration = 12 * 60 * 60;
+const cookie = (value, seconds) => sessionCookie + '=' + value +
+  '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + seconds;
+
+export class Problem extends Error {
+  constructor(status, code) { super(code); this.status = status; }
+}
+
+export function cleanName(value) {
+  if (typeof value !== 'string' || /[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(value)) return '';
+  const name = value.normalize('NFC').trim().replace(/\s+/gu, ' ');
+  return name && [...name].length <= 80 && /[\p{L}\p{N}]/u.test(name) ? name : '';
+}
+
+export function cleanEmail(value) {
+  const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const local = email.split('@')[0];
+  if (email.length > 254 || local.length > 64 || local.startsWith('.') || local.endsWith('.') ||
+      local.includes('..') || !/^[a-z0-9.!#$%&'*+/=?^_\x60{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(email)) {
+    throw new Problem(400, 'invalid_email');
+  }
+  return email;
+}
+
+function token(request) {
+  const value = (request.headers.get('Cookie') || '').split(';')
+    .map(pair => pair.trim()).find(pair => pair.startsWith(sessionCookie + '='))?.slice(sessionCookie.length + 1);
+  return /^[a-f0-9]{64}$/.test(value || '') ? value : null;
+}
+
+export async function currentUser(request, db) {
+  const session = token(request);
+  if (!session) return null;
+  return db.prepare(
+    'SELECT u.id, u.first_name AS firstName, u.surname, u.email, u.is_teacher AS teacher ' +
+    'FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > unixepoch()'
+  ).bind(await digest(session)).first();
+}
+
+export async function signOut(request, db) {
+  const session = token(request);
+  if (session) await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await digest(session)).run();
+  return { body: { signedOut: true }, cookie: cookie('', 0) };
+}
+
+export async function limit(binding, key) {
+  if (!(await binding.limit({ key: await digest(key) })).success) throw new Problem(429, 'slow_down');
+}
+
+// Browser PBKDF2 performs the expensive password stretching. The derived key is
+// a credential. Never log or persist it. Only the Worker holds the HMAC key.
+async function verifier(pepper, id, salt, key, stored) {
+  const secret = await crypto.subtle.importKey('raw', utf8.encode(pepper),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  const input = utf8.encode(['csr-v1', id, salt, key].join(':'));
+  if (stored === undefined) return hex(await crypto.subtle.sign('HMAC', secret, input));
+  const signature = Uint8Array.from(stored.match(/../g), pair => parseInt(pair, 16));
+  return crypto.subtle.verify('HMAC', secret, signature, input);
+}
+
+export async function authenticate(request, env, data, register) {
+  const email = cleanEmail(data.email);
+  if (typeof data.key !== 'string' || !/^[a-f0-9]{64}$/.test(data.key)) throw new Problem(400, 'invalid_request');
+  await limit(env.ACCOUNT_LIMIT, 'auth:' + email);
+  const db = env.DB;
+  let user;
+  if (register) {
+    const firstName = cleanName(data.firstName);
+    const surname = cleanName(data.surname);
+    if (!firstName || !surname) throw new Problem(400, 'invalid_name');
+    const id = crypto.randomUUID();
+    const salt = randomHex(16);
+    const stored = await verifier(env.ACCOUNT_PEPPER, id, salt, data.key);
+    user = await db.prepare(
+      'INSERT INTO users(id, first_name, surname, email, password_salt, password_verifier) ' +
+      'VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING ' +
+      'RETURNING id, first_name AS firstName, surname, email, is_teacher AS teacher'
+    ).bind(id, firstName, surname, email, salt, stored).first();
+    if (!user) throw new Problem(409, 'registration_failed');
+  } else {
+    const row = await db.prepare(
+      'SELECT id, first_name AS firstName, surname, email, is_teacher AS teacher, ' +
+      'password_salt, password_verifier FROM users WHERE email = ?'
+    ).bind(email).first();
+    const match = await verifier(env.ACCOUNT_PEPPER, row?.id ?? crypto.randomUUID(),
+      row?.password_salt ?? randomHex(16), data.key, row?.password_verifier ?? '0'.repeat(64));
+    if (!row || !match) throw new Problem(401, 'invalid_login');
+    user = row;
+  }
+  const session = randomHex(32);
+  const previous = token(request);
+  const statements = [
+    db.prepare('DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at <= unixepoch() LIMIT 50)'),
+    db.prepare('INSERT INTO sessions(token_hash, user_id, expires_at) VALUES (?, ?, unixepoch() + ?)')
+      .bind(await digest(session), user.id, duration)
+  ];
+  if (previous) statements.push(db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await digest(previous)));
+  await db.batch(statements);
+  return { user, cookie: cookie(session, duration) };
+}
+
+export async function profile(db, user) {
+  const classes = await db.prepare(
+    'SELECT c.id, c.name FROM memberships m JOIN classes c ON c.id = m.class_id ' +
+    'WHERE m.user_id = ? AND c.active = 1 ORDER BY c.name COLLATE NOCASE'
+  ).bind(user.id).all();
+  const result = { reference: user.id, firstName: user.firstName, surname: user.surname, email: user.email,
+    teacher: !!user.teacher, classes: classes.results };
+  if (user.teacher) {
+    result.owned = (await db.prepare(
+      'SELECT id, name FROM classes WHERE owner_id = ? AND active = 1 ORDER BY name COLLATE NOCASE'
+    ).bind(user.id).all()).results;
+  }
+  return result;
+}
+
+export async function join(db, userId, value) {
+  const code = typeof value === 'string' ? value.toUpperCase().replace(/[\s-]/g, '') : '';
+  if (!/^[A-Z2-9]{12}$/.test(code)) return false;
+  const row = await db.prepare('SELECT id FROM classes WHERE code_hash = ? AND active = 1')
+    .bind(await digest(code)).first();
+  if (!row) return false;
+  await enrol(db, userId, row.id);
+  return true;
+}
+
+async function enrol(db, userId, classId) {
+  await db.prepare(
+    'INSERT INTO memberships(user_id, class_id) VALUES (?, ?) ON CONFLICT(user_id, class_id) DO NOTHING'
+  ).bind(userId, classId).run();
+}
+
+function newCode() {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), n => letters[n & 31]).join('');
+}
+
+// Roles are granted out of band by the D1 administrator. No client-provided
+// role, owner or user ID is used to authorise a request.
+export async function teacherAction(db, user, path, data) {
+  if (!user.teacher) throw new Problem(403, 'forbidden');
+  if (path === '/classes') {
+    const name = cleanName(data.name);
+    if (!name) throw new Problem(400, 'invalid_class_name');
+    const id = crypto.randomUUID();
+    const code = newCode();
+    await db.prepare('INSERT INTO classes(id, owner_id, name, code_hash) VALUES (?, ?, ?, ?)')
+      .bind(id, user.id, name, await digest(code)).run();
+    return { id, name, code };
+  }
+  const group = await db.prepare('SELECT id, name FROM classes WHERE id = ? AND owner_id = ? AND active = 1')
+    .bind(typeof data.classId === 'string' ? data.classId : '', user.id).first();
+  if (!group) throw new Problem(404, 'no_class');
+  if (path === '/classes/code') {
+    const code = newCode();
+    await db.prepare('UPDATE classes SET code_hash = ? WHERE id = ? AND owner_id = ?')
+      .bind(await digest(code), group.id, user.id).run();
+    return { ...group, code };
+  }
+  if (path === '/classes/add') {
+    const student = await db.prepare('SELECT id FROM users WHERE email = ? AND is_teacher = 0')
+      .bind(cleanEmail(data.email)).first();
+    if (!student) throw new Problem(404, 'no_student');
+    await enrol(db, student.id, group.id);
+  }
+  const members = await db.prepare(
+    'SELECT u.first_name AS firstName, u.surname, u.email FROM memberships m ' +
+    'JOIN users u ON u.id = m.user_id WHERE m.class_id = ? ORDER BY u.surname COLLATE NOCASE, u.first_name COLLATE NOCASE'
+  ).bind(group.id).all();
+  return { ...group, members: members.results };
+}
