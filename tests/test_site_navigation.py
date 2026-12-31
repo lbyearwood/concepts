@@ -1,5 +1,7 @@
 """Check the shared responsive navigation on every generated route."""
 import importlib.util
+import json
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -23,6 +25,43 @@ class Tags(HTMLParser):
 
 
 class NavigationTests(unittest.TestCase):
+    def test_activity_menu_and_live_school_lesson_on_every_topic(self):
+        pages = course.outputs()
+        units = json.loads(course.CATALOGUE.read_text(encoding='utf-8'))['units']
+        topics = [topic for unit in units for topic in unit['topics']]
+        self.assertEqual((len(units), len(topics)), (8, 60))
+        for topic in topics:
+            with self.subTest(topic=topic['title']):
+                html = pages[f"{course.COURSE}/{topic['file']}"]
+                tags = Tags(html).tags
+                cards = [a for t, a in tags if t == 'button' and 'activity-card' in a.get('class', '').split()]
+                titles = re.findall(r'<span class="activity-card-title">([^<]+)</span>', html)
+                self.assertEqual(titles, ['Slides', 'Quiz', 'Test', 'Crossword', 'Mix and Match'])
+                self.assertEqual(len(cards), 5)
+                self.assertEqual(html.count('class="activity-soon">Coming soon'), 4)
+                self.assertEqual(html.count('class="activity-card-top"><svg'), 5)
+                self.assertEqual(html.count('topic-activities.css?'), 1)
+                self.assertEqual([a for a in cards if 'disabled' not in a], [cards[0]])
+                self.assertEqual([a for a in cards if 'lesson-launch' in a['class'].split()], [cards[0]])
+                self.assertEqual(cards[0]['aria-controls'], 'lesson-modal')
+                self.assertEqual(cards[0]['data-lesson-src'], topic['lessonSrc'])
+                self.assertEqual([a['href'] for t, a in tags if a.get('class') == 'lesson-open-link'],
+                                 [topic['lessonSrc']])
+                self.assertFalse(any('data-lesson-src' in a for a in cards[1:]))
+                self.assertEqual(html.count('class="lesson-fullscreen"'), 1)
+                self.assertEqual(html.count('id="lesson-modal"'), 1)
+                self.assertNotIn('aria-label="Resource ', html)
+                self.assertEqual(course.activity_menu_page(html), html)
+
+    def test_foundations_keeps_its_keywords_alongside_the_activity_menu(self):
+        page = course.outputs()[course.EXISTING_TOPIC]
+        self.assertIn('aria-controls="keywords-modal"', page)
+        self.assertIn('id="keywords-modal"', page)
+        self.assertIn('concept-viewport.js?v=2', page)
+        self.assertIn('Programming foundations', page)
+        self.assertEqual(page.count('class="definition"'), 6)
+        self.assertIn('class="topic-content"', page)
+
     def test_every_route_has_one_menu_and_loads_the_same_controller(self):
         pages = course.outputs()
         self.assertEqual(len(pages), 67)

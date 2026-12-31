@@ -1,5 +1,15 @@
 (() => {
   'use strict';
+  // Fluid course pages share the Keywords dialog without scaling their activity grid.
+  const dialog = document.querySelector('.keywords-modal');
+  const trigger = document.querySelector('.keywords-button');
+  trigger?.addEventListener('click', () => dialog.showModal());
+  dialog?.querySelector('.modal-close').addEventListener('click', () => dialog.close());
+  dialog?.addEventListener('click', event => {
+    const box = dialog.getBoundingClientRect();
+    if (event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) dialog.close();
+  });
+
   const viewport = document.querySelector('.concept-viewport');
   const canvas = viewport?.querySelector('.app');
   if (!canvas) return;
@@ -29,13 +39,4 @@
   window.addEventListener('conceptchange', fit);
   document.fonts.ready.then(scheduleFit);
   fit();
-
-  const dialog = document.querySelector('.keywords-modal');
-  const trigger = document.querySelector('.keywords-button');
-  trigger?.addEventListener('click', () => dialog.showModal());
-  dialog?.querySelector('.modal-close').addEventListener('click', () => dialog.close());
-  dialog?.addEventListener('click', event => {
-    const box = dialog.getBoundingClientRect();
-    if (event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) dialog.close();
-  });
 })();

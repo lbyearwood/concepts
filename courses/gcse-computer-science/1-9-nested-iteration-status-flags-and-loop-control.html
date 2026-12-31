@@ -8,9 +8,9 @@
   <link rel="stylesheet" href="../../assets/sidebar.css?v=responsive-2">
   <link rel="stylesheet" href="../../assets/colour-block.css?v=2">
   <link rel="stylesheet" href="../../assets/concept-viewport.css?v=2">
-  <link rel="stylesheet" href="../../assets/course-topic.css?v=6">
-  <script src="../../assets/concept-viewport.js?v=1" defer></script>
+  <link rel="stylesheet" href="../../assets/course-topic.css?v=7">
   <script src="../../assets/course-lesson.js?v=5" defer></script>
+  <link rel="stylesheet" href="../../assets/topic-activities.css?v=2">
   <script src="../../assets/site-navigation.js?v=1" defer></script>
 </head>
 <body class="has-sidebar theme-colour-block concept-demo course-topic-page">
@@ -161,20 +161,39 @@
     </nav>
     </div>
   </aside>
-  <div class="concept-viewport"><div class="app">
+  <div class="concept-viewport"><div class="topic-content">
     <div class="title-row">
       <p class="eyebrow">Courses / GCSE Computer Science / Unit 1 Programming</p>
       <h1>1.9 Nested iteration, status flags and loop control</h1>
     </div>
     <main id="main-content" class="topic-overview" tabindex="-1">
-      <section class="topic-introduction" aria-labelledby="topic-introduction-title">
-        <h2 id="topic-introduction-title">Unit 1 Programming</h2>
-        <p>GCSE Computer Science</p>
-      </section>
-      <div class="topic-points" role="group" aria-label="Lesson resources">
-        <button class="topic-point lesson-launch" type="button" data-lesson-src="https://docs.google.com/presentation/d/1vupHvQ47KPyuwrhPmUFCVW6Sm5DF5Q0wvWJl2aI8dnM/preview" aria-label="Open lesson slides" aria-haspopup="dialog" aria-controls="lesson-modal" disabled><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 4h26v18H3zM16 22v6M9 29l7-3 7 3" stroke="currentColor" stroke-width="2.5"/><path d="m13 9 8 4-8 4z" fill="currentColor"/></svg><span>Slides</span></button>
-        <button class="topic-point" type="button" aria-label="Resource 2" disabled></button>
-        <button class="topic-point" type="button" aria-label="Resource 3" disabled></button>
+      <h2 class="activity-section-title">Lesson &amp; activities</h2>
+      <div class="activity-grid" role="group" aria-label="Lesson and comprehension activities">
+        <button class="topic-point lesson-launch activity-card activity-yellow" data-lesson-src="https://docs.google.com/presentation/d/1vupHvQ47KPyuwrhPmUFCVW6Sm5DF5Q0wvWJl2aI8dnM/preview" aria-label="Open lesson slides" aria-haspopup="dialog" aria-controls="lesson-modal" type="button">
+          <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 4h26v18H3zM16 22v6M9 29l7-3 7 3"/><path d="m13 9 8 4-8 4z" fill="currentColor" stroke="none"/></svg><span class="activity-ready" aria-hidden="true">Open <span>↗</span></span></span>
+          <span class="activity-card-title">Slides</span>
+          <span class="activity-card-description">Review the lesson.</span>
+        </button>
+        <button class="activity-card activity-lime" disabled type="button">
+          <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="16" r="3"/><circle cx="6" cy="25" r="3"/><path d="M14 7h14M14 16h5M14 25h14m-6-10 2 2 5-6"/></svg><span class="activity-soon">Coming soon</span></span>
+          <span class="activity-card-title">Quiz</span>
+          <span class="activity-card-description">Choose the correct answer.</span>
+        </button>
+        <button class="activity-card activity-teal" disabled type="button">
+          <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M11 5H6v24h20V5h-5M11 3h10v5H11zM11 14h10M11 19h10M11 24h6"/></svg><span class="activity-soon">Coming soon</span></span>
+          <span class="activity-card-title">Test</span>
+          <span class="activity-card-description">Check what you’ve learnt.</span>
+        </button>
+        <button class="activity-card activity-blue" disabled type="button">
+          <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 4h24v24H4zM4 12h24M4 20h24M12 4v24M20 4v24"/><path d="M4 4h8v8H4zM20 12h8v8h-8zM12 20h8v8h-8z" fill="currentColor"/></svg><span class="activity-soon">Coming soon</span></span>
+          <span class="activity-card-title">Crossword</span>
+          <span class="activity-card-description">Solve clues to find the keywords.</span>
+        </button>
+        <button class="activity-card activity-orange" disabled type="button">
+          <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 9h14v20H4zM14 3h14v20h-6"/><path d="M8 16h6m-3-3v6M19 9h5m-5 4h5m-5 4h5"/></svg><span class="activity-soon">Coming soon</span></span>
+          <span class="activity-card-title">Mix and Match</span>
+          <span class="activity-card-description">Flip cards to match keywords to definitions.</span>
+        </button>
       </div>
     </main>
   </div></div>
