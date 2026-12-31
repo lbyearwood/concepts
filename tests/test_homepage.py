@@ -41,7 +41,8 @@ class HomepageTests(unittest.TestCase):
     def test_sign_in_has_no_named_credentials_and_stays_inert_without_its_controller(self):
         tags = Tags(course.outputs()['login.html']).tags
         forms = [a for t, a in tags if t == 'form']
-        self.assertEqual({a['id'] for a in forms}, {'login-form', 'join-form', 'create-class', 'add-student', 'class-change'})
+        self.assertEqual({a['id'] for a in forms}, {'login-form', 'join-form', 'create-class', 'add-student',
+                                                  'class-change', 'edit-student', 'delete-student'})
         self.assertTrue(all(a.get('method') == 'post' and 'action' not in a for a in forms))
         fields = [a for t, a in tags if t == 'input']
         by_id = {a['id']: a for a in fields}

@@ -1,15 +1,36 @@
 const encoder = new TextEncoder();
 
-// Stretch the password on the device, outside the Worker's CPU budget. Each
-// canonical email has its own site-specific salt. The Worker adds an independent
-// random salt and a secret HMAC key. Treat the result as a password in transit.
-export async function loginKey(email, password) {
+// Stretch the password on the device, outside the Worker's CPU budget.
+// The Worker adds an independent random salt and a secret HMAC key.
+// Treat the result as a password in transit.
+async function derive(input, password) {
   const material = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
-  const salt = encoder.encode('csrevision.org.uk/login/v1/' + email.trim().toLowerCase());
+  const salt = encoder.encode(input);
   const key = await crypto.subtle.deriveBits(
     { name: 'PBKDF2', salt, hash: 'SHA-256', iterations: 600000 }, material, 256
   );
   return Array.from(new Uint8Array(key), n => n.toString(16).padStart(2, '0')).join('');
+}
+
+export function loginKey(email, password) {
+  return derive('csrevision.org.uk/login/v1/' + email.trim().toLowerCase(), password);
+}
+
+// The random public salt follows the credential through an email change.
+export async function newPassword(password) {
+  if ([...password].length < 15) throw new Error('invalid_password');
+  const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+  return { salt, key: await derive('csrevision.org.uk/login/v2/' + salt, password) };
+}
+
+export async function signInKeys(email, password, request = api) {
+  const { salt } = await request('/login/salt', { email });
+  if (!/^[a-f0-9]{32}$/.test(salt)) throw new Error('unavailable');
+  // A uniform request also supports accounts created before editable email addresses.
+  const [key, legacyKey] = await Promise.all([
+    derive('csrevision.org.uk/login/v2/' + salt, password), loginKey(email, password)
+  ]);
+  return { key, legacyKey };
 }
 
 export async function api(path, data) {

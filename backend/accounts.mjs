@@ -39,7 +39,8 @@ export async function currentUser(request, db) {
   const session = token(request);
   if (!session) return null;
   return db.prepare(
-    'SELECT u.id, u.first_name AS firstName, u.surname, u.email, u.is_teacher AS teacher ' +
+    'SELECT u.id, u.first_name AS firstName, u.surname, u.email, u.is_teacher AS teacher, ' +
+    'EXISTS(SELECT 1 FROM student_managers a WHERE a.user_id = u.id) AS managesStudents ' +
     'FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > unixepoch()'
   ).bind(await digest(session)).first();
 }
@@ -65,9 +66,23 @@ async function verifier(pepper, id, salt, key, stored) {
   return crypto.subtle.verify('HMAC', secret, signature, input);
 }
 
+const isKey = key => typeof key === 'string' && /^[a-f0-9]{64}$/.test(key);
+const isSalt = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
+
+// Only return an opaque client salt. Unknown and legacy accounts get stable
+// placeholders of the same shape, never an old email or an account ID.
+export async function loginSalt(env, value) {
+  const email = cleanEmail(value);
+  const secret = await crypto.subtle.importKey('raw', utf8.encode(env.ACCOUNT_PEPPER),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const placeholder = hex(await crypto.subtle.sign('HMAC', secret, utf8.encode('csr-login-salt:' + email))).slice(0, 32);
+  const row = await env.DB.prepare('SELECT login_salt FROM users WHERE email = ?').bind(email).first();
+  return { salt: row?.login_salt ?? placeholder };
+}
+
 export async function authenticate(request, env, data, register) {
   const email = cleanEmail(data.email);
-  if (typeof data.key !== 'string' || !/^[a-f0-9]{64}$/.test(data.key)) throw new Problem(400, 'invalid_request');
+  if (!isKey(data.key)) throw new Problem(400, 'invalid_request');
   await limit(env.ACCOUNT_LIMIT, 'auth:' + email);
   const db = env.DB;
   let user;
@@ -75,22 +90,24 @@ export async function authenticate(request, env, data, register) {
     const firstName = cleanName(data.firstName);
     const surname = cleanName(data.surname);
     if (!firstName || !surname) throw new Problem(400, 'invalid_name');
+    if (data.salt !== undefined && !isSalt(data.salt)) throw new Problem(400, 'invalid_request');
     const id = crypto.randomUUID();
     const salt = randomHex(16);
     const stored = await verifier(env.ACCOUNT_PEPPER, id, salt, data.key);
     user = await db.prepare(
-      'INSERT INTO users(id, first_name, surname, email, password_salt, password_verifier) ' +
-      'VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING ' +
+      'INSERT INTO users(id, first_name, surname, email, password_salt, password_verifier, login_salt) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING ' +
       'RETURNING id, first_name AS firstName, surname, email, is_teacher AS teacher'
-    ).bind(id, firstName, surname, email, salt, stored).first();
+    ).bind(id, firstName, surname, email, salt, stored, data.salt ?? null).first();
     if (!user) throw new Problem(409, 'registration_failed');
   } else {
     const row = await db.prepare(
       'SELECT id, first_name AS firstName, surname, email, is_teacher AS teacher, ' +
-      'password_salt, password_verifier FROM users WHERE email = ?'
+      'login_salt, password_salt, password_verifier FROM users WHERE email = ?'
     ).bind(email).first();
+    const key = !row?.login_salt && isKey(data.legacyKey) ? data.legacyKey : data.key;
     const match = await verifier(env.ACCOUNT_PEPPER, row?.id ?? crypto.randomUUID(),
-      row?.password_salt ?? randomHex(16), data.key, row?.password_verifier ?? '0'.repeat(64));
+      row?.password_salt ?? randomHex(16), key, row?.password_verifier ?? '0'.repeat(64));
     if (!row || !match) throw new Problem(401, 'invalid_login');
     user = row;
   }
@@ -98,11 +115,14 @@ export async function authenticate(request, env, data, register) {
   const previous = token(request);
   const statements = [
     db.prepare('DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at <= unixepoch() LIMIT 50)'),
-    db.prepare('INSERT INTO sessions(token_hash, user_id, expires_at) VALUES (?, ?, unixepoch() + ?)')
-      .bind(await digest(session), user.id, duration)
+    // A reset between password verification and session creation must win.
+    db.prepare('INSERT INTO sessions(token_hash, user_id, expires_at) SELECT ?, id, unixepoch() + ? FROM users ' +
+      'WHERE id = ? AND email = ? AND (? IS NULL OR password_verifier = ?)')
+      .bind(await digest(session), duration, user.id, email, user.password_verifier ?? null, user.password_verifier ?? null)
   ];
   if (previous) statements.push(db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await digest(previous)));
-  await db.batch(statements);
+  const [, created] = await db.batch(statements);
+  if ((created.meta ?? created).changes === 0) throw new Problem(401, 'invalid_login');
   return { user, cookie: cookie(session, duration) };
 }
 
@@ -140,6 +160,54 @@ async function enrol(db, userId, classId) {
 function newCode() {
   const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   return Array.from(crypto.getRandomValues(new Uint8Array(12)), n => letters[n & 31]).join('');
+}
+
+// Repeat the class, owner and version checks in the write. Another tab may
+// have changed a record while a teacher had the editor open.
+const managedStudent = 'id = ? AND is_teacher = 0 AND student_version = ? ' +
+  'AND EXISTS (SELECT 1 FROM memberships m JOIN classes c ON c.id = m.class_id ' +
+  'JOIN student_managers a ON a.user_id = c.owner_id JOIN users t ON t.id = a.user_id ' +
+  'WHERE m.user_id = users.id AND c.id = ? AND c.active = 1 AND c.owner_id = ? AND t.is_teacher = 1) ' +
+  'AND NOT EXISTS (SELECT 1 FROM classes owned WHERE owned.owner_id = users.id)';
+
+export async function changeStudent(env, user, path, data) {
+  if (!user.teacher || !user.managesStudents) throw new Problem(403, 'forbidden');
+  if (typeof data.studentId !== 'string' || typeof data.classId !== 'string' ||
+      !Number.isSafeInteger(data.version) || data.version < 0) throw new Problem(400, 'invalid_request');
+  const target = [data.studentId, data.version, data.classId, user.id];
+  const db = env.DB;
+  const student = await db.prepare('SELECT email, login_salt FROM users WHERE ' + managedStudent)
+    .bind(...target).first();
+  if (!student) throw new Problem(409, 'student_changed');
+  if (path === '/students/delete') {
+    if (data.confirmEmail !== student.email) throw new Problem(400, 'confirm_email');
+    const deleted = await db.prepare('DELETE FROM users WHERE ' + managedStudent + ' AND email = ? COLLATE BINARY RETURNING id')
+      .bind(...target, data.confirmEmail).first();
+    if (!deleted) throw new Problem(409, 'student_changed');
+    return { deleted: true };
+  }
+  const firstName = cleanName(data.firstName);
+  const surname = cleanName(data.surname);
+  const email = cleanEmail(data.email);
+  if (!firstName || !surname) throw new Problem(400, 'invalid_name');
+  let fields = 'first_name = ?, surname = ?, email = ?, student_version = student_version + 1';
+  const values = [firstName, surname, email];
+  if (data.key !== undefined || data.salt !== undefined) {
+    if (!isKey(data.key) || !isSalt(data.salt)) throw new Problem(400, 'invalid_password');
+    const salt = randomHex(16);
+    fields += ', password_salt = ?, password_verifier = ?, login_salt = ?';
+    values.push(salt, await verifier(env.ACCOUNT_PEPPER, data.studentId, salt, data.key), data.salt);
+  } else if (!student.login_salt && email !== student.email) {
+    // Older email-bound credentials cannot be silently invalidated.
+    throw new Problem(400, 'password_needed');
+  }
+  const updated = await db.prepare('UPDATE OR IGNORE users SET ' + fields +
+    ' WHERE ' + managedStudent + ' RETURNING id').bind(...values, ...target).first();
+  if (!updated) {
+    const exists = await db.prepare('SELECT 1 FROM users WHERE email = ? AND id <> ?').bind(email, data.studentId).first();
+    throw new Problem(409, exists ? 'email_taken' : 'student_changed');
+  }
+  return { saved: true };
 }
 
 // Roles are granted out of band by the D1 administrator. No client-provided
@@ -205,8 +273,10 @@ export async function teacherAction(db, user, path, data, codeSecret) {
     await enrol(db, student.id, group.id);
   }
   const members = await db.prepare(
-    'SELECT u.first_name AS firstName, u.surname, u.email FROM memberships m ' +
-    'JOIN users u ON u.id = m.user_id WHERE m.class_id = ? ORDER BY u.surname COLLATE NOCASE, u.first_name COLLATE NOCASE'
+    'SELECT u.first_name AS firstName, u.surname, u.email' +
+    (user.managesStudents ? ', u.id, u.student_version AS version, u.login_salt IS NULL AS legacy' : '') +
+    ' FROM memberships m ' +
+    'JOIN users u ON u.id = m.user_id WHERE m.class_id = ? AND u.is_teacher = 0 ORDER BY u.surname COLLATE NOCASE, u.first_name COLLATE NOCASE'
   ).bind(group.id).all();
   return { ...group, members: members.results };
 }

@@ -1,4 +1,5 @@
-import { api } from './account-api.mjs?v=1';
+import { api } from './account-api.mjs?v=2';
+import { studentEditor } from './student-editor.mjs?v=1';
 
 const get = id => document.getElementById(id);
 const root = get('teacher-panel');
@@ -12,6 +13,7 @@ const tabs = [...root.querySelectorAll('[data-view]')];
 const formatCode = code => code.match(/.{1,4}/g).join('-');
 
 export function teacherDashboard({ run, feedback, logout }) {
+  const editor = studentEditor({ run, feedback, loadMembers });
   let view = 'dashboard';
   let groups = [];
   const dialog = get('class-dialog');
@@ -88,6 +90,7 @@ export function teacherDashboard({ run, feedback, logout }) {
   });
 
   function reset() {
+    editor.close();
     closeChange();
     root.hidden = true;
     document.body.classList.remove('show-teacher');
@@ -109,9 +112,19 @@ export function teacherDashboard({ run, feedback, logout }) {
     roster.replaceChildren(...members.map(student => {
       const item = document.createElement('li');
       const email = document.createElement('small');
-      item.textContent = student.firstName + ' ' + student.surname;
+      const name = document.createElement('span');
+      name.textContent = student.firstName + ' ' + student.surname;
       email.textContent = student.email;
-      item.append(email);
+      if (student.id) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('aria-haspopup', 'dialog');
+        button.append(name, email);
+        button.addEventListener('click', () => editor.open(student, picker.value));
+        item.append(button);
+      } else {
+        item.append(name, email);
+      }
       return item;
     }));
   }

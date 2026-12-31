@@ -9,11 +9,15 @@ the public pages, resources and data. It does not deploy or configure the Worker
 The registration form collects first name, surname, email and a password. The
 class code is optional. A wrong code leaves a working account with a chance to
 retry. An email is a unique, case-insensitive username. Mailbox ownership is
-unverified. There is no email delivery or password recovery in this release.
+unverified. There is no email delivery or self-service password recovery.
 Confirm who owns a registration before using it for class administration.
 
 The form requests a minimum of 15 characters. The browser derives a 256-bit key
-with PBKDF2-SHA256, 600,000 iterations and a site and email-specific salt.
+with PBKDF2-SHA256 and 600,000 iterations. New credentials use a random
+per-credential salt, so changing an address preserves the password. The
+sign-in form requests this salt from `POST /login/salt`. Older accounts and
+unknown addresses receive placeholders in the same format. Sign-in also
+supports the original email-based derivation for older accounts.
 This key is equivalent to a password. Treat it as a credential and never log it.
 The Worker verifies it with a keyed HMAC, a per-user random salt and the user ID.
 D1 stores the verifier, the salt, the user's profile, class data and hashed
@@ -56,6 +60,26 @@ the write itself. Deletion removes the class, code and its memberships. Student
 accounts and other classes are unaffected. Use disposable local classes when
 checking this action.
 
+## Student accounts
+
+Only a designated administrator can open a student row in **Manage students**.
+Migration 0003 creates an empty `student_managers` table. Restrict its entries
+to independently verified administrator IDs with existing teacher access.
+Class creation, enrolment and registration grant no account management rights.
+The Worker checks the administrator, active class ownership, student membership,
+student role and record version on every change. Reopen a stale register before
+trying again.
+
+**Save changes** updates first name, surname and sign-in email across classes.
+Open **Set a new password** to replace the password. Older accounts with an
+email-based credential need a new password the first time the email changes.
+An email change or password reset ends existing student sessions. Editing
+names alone keeps those sessions. **Delete student** requires the exact current
+email and permanently removes the account, sessions and every class membership.
+Test deletion only on disposable accounts in the isolated local database.
+
+## Class codes
+
 Only the owner receives codes from `POST /classes/cards`. Joining still uses
 the original code hash. Migration 0002 adds a nullable encrypted copy for
 display. AES-GCM binds each copy to its class and owner using a fresh nonce.
@@ -85,7 +109,8 @@ key unchanged across releases. Replacing it requires re-encrypting all saved
 codes. Never store secrets in a public or synced folder. Keep workers.dev
 and preview URLs disabled. No changes to the main or www records are needed.
 
-Verify `GET /health`, the unauthenticated session and the rejection of
-unauthenticated changes over HTTPS. Publish the matching client by the
+Apply migration 0003 before deploying the Worker. Verify `GET /health`, the
+unauthenticated session and rejection of unauthenticated changes, including
+`/students/save` and `/students/delete`, over HTTPS. Publish the matching client by the
 repository's normal main-branch Pages workflow. Check the served revision,
 registration, sign-in, class access and sign-out. Never use pupil data for QA.

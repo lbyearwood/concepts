@@ -56,22 +56,22 @@
 .class-tools button:hover { background:#fff6be; }
 .class-tools .delete-class { color:#b00040; }
 .class-tools .delete-class:hover { background:#ffe7ef; }
-#class-dialog { --accent:var(--blue); width:min(460px,calc(100% - 28px)); max-width:none; margin:auto; padding:clamp(18px,4vw,28px); border:2px solid var(--ink); border-top:8px solid var(--accent); background:white; color:var(--ink); overflow-wrap:anywhere; }
-#class-dialog.deleting { --accent:#be0043; }
-#class-dialog::backdrop { background:rgb(16 15 37 / 52%); }
-.show-teacher:has(#class-dialog[open]) { overflow:hidden; }
-#class-dialog h2 { margin:0 0 18px; font-size:clamp(25px,5vw,32px); line-height:1.1; letter-spacing:-.025em; }
+:is(#class-dialog,#student-dialog) { --accent:var(--blue); width:min(460px,calc(100% - 28px)); max-width:none; margin:auto; padding:clamp(18px,4vw,28px); border:2px solid var(--ink); border-top:8px solid var(--accent); background:white; color:var(--ink); overflow-wrap:anywhere; }
+:is(#class-dialog,#student-dialog).deleting { --accent:#be0043; }
+:is(#class-dialog,#student-dialog)::backdrop { background:rgb(16 15 37 / 52%); }
+.show-teacher:has(:is(#class-dialog,#student-dialog)[open]) { overflow:hidden; }
+:is(#class-dialog,#student-dialog) h2 { margin:0 0 18px; font-size:clamp(25px,5vw,32px); line-height:1.1; letter-spacing:-.025em; }
 #delete-warning { margin:0 0 18px; line-height:1.45; }
-#class-dialog label { margin-bottom:10px; }
-#class-dialog.deleting label { font-weight:400; }
-#class-dialog strong { color:var(--accent); font-weight:800; }
+:is(#class-dialog,#student-dialog) label { margin-bottom:10px; }
+:is(#class-dialog,#student-dialog).deleting label { font-weight:400; }
+:is(#class-dialog,#student-dialog) strong { color:var(--accent); font-weight:800; }
 .dialog-actions { display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; margin-top:22px; }
 .dialog-actions button { padding:9px 13px; min-height:46px; font-size:16px; }
 .cancel-change { font-weight:700; color:var(--ink); background:white; border:2px solid var(--ink); }
 .cancel-change:hover { background:#f0f0fa; }
 .deleting .account-action { background:var(--accent); color:white; }
 .deleting .account-action:hover { background:#980033; }
-#class-dialog .account-action:disabled { background:#eeeff4; color:#666778; border-color:#bfc1ce; cursor:not-allowed; }
+:is(#class-dialog,#student-dialog) .account-action:disabled { background:#eeeff4; color:#666778; border-color:#bfc1ce; cursor:not-allowed; }
 .replace-code summary { min-height:44px; font-size:17px; }
 .replace-code summary:hover { background:#fff6be; }
 .replace-code p { margin:7px 4px 12px; }
@@ -82,8 +82,26 @@
 #class-picker { display:block; width:100%; min-width:0; height:48px; padding:0 10px; background:white; color:inherit; border:2px solid var(--ink); font:inherit; }
 #roster { margin-top:32px; max-width:1040px; }
 #roster .class-list { gap:5px; }
-#roster .class-list li { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:8px; align-items:center; padding:12px; overflow-wrap:anywhere; }
+#roster .class-list :is(li,button) { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:8px; align-items:center; padding:12px; overflow-wrap:anywhere; }
+#roster .class-list li:has(button) { display:block; padding:0; }
+#roster .class-list button { position:relative; padding-right:40px; width:100%; border:0; background:transparent; font:inherit; color:inherit; text-align:left; }
+#roster .class-list button::after { content:""; position:absolute; right:20px; width:9px; height:9px; border:solid var(--blue); border-width:2px 2px 0 0; transform:rotate(45deg); }
+#roster .class-list button:is(:hover,:focus-visible) { background:#fff6be; }
 #roster .class-list small { font-size:16px; color:var(--ink); }
+#student-dialog { width:min(540px,calc(100% - 28px)); max-height:calc(100dvh - 24px); }
+#student-error { margin:0 0 15px; }
+#edit-student,.student-names { display:grid; gap:16px; }
+.student-names { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#edit-student label { margin-bottom:6px; }
+#reset-password { border-block:1px solid #ccd0de; }
+#reset-password summary { padding:12px 0; color:var(--blue); font-weight:700; cursor:pointer; }
+#reset-password[open] { padding-bottom:14px; }
+#edit-password { padding-right:72px; }
+#reveal-new-password { position:absolute; top:2px; right:2px; height:44px; padding:0 10px; background:white; border:0; color:var(--blue); font-weight:700; }
+#edit-student .dialog-actions { margin-top:0; align-items:center; }
+#ask-delete-student { margin-right:auto; min-height:44px; padding-inline:2px; font-weight:700; color:#b00040; background:none; border:0; }
+#ask-delete-student:hover,#reveal-new-password:hover { text-decoration:underline; }
+#delete-student p, #legacy-email { margin:0 0 16px; }
 @media(min-width:1500px) {
   #class-cards { grid-template-columns:repeat(auto-fill,minmax(315px,1fr)); }
 }
@@ -112,11 +130,18 @@
   .teacher-nav nav { padding-inline:5px; gap:2px; }
   .teacher-nav nav button { font-size:13px; }
   .teacher-content h2 { font-size:25px; margin-bottom:16px; }
-  #roster .class-list li { grid-template-columns:minmax(0,1fr); gap:3px; }
+  #roster .class-list :is(li,button) { grid-template-columns:minmax(0,1fr); gap:3px; }
   .teacher .account-row { grid-template-columns:minmax(0,1fr); }
   .teacher .account-action { min-height:46px; }
   .class-card h3 { min-height:58px; }
   .code-value { font-size:20px; }
+}
+@media(max-width:500px) {
+  .student-names { grid-template-columns:minmax(0,1fr); gap:12px; }
+  #edit-student { gap:12px; }
+  #student-dialog .dialog-actions { display:grid; grid-template-columns:auto 1fr; }
+  #student-dialog .dialog-actions button { font-size:15px; padding-inline:8px; }
+  #ask-delete-student { grid-column:1 / -1; grid-row:2; margin:0 auto; }
 }
 @media(max-width:350px) {
   .teacher-content { padding-inline:12px; }
@@ -125,8 +150,21 @@
   .dialog-actions button { font-size:15px; padding-inline:10px; }
 }
 @media(max-height:430px) {
-  #class-dialog { width:min(580px,calc(100% - 28px)); padding:14px 20px; max-height:calc(100dvh - 16px); }
-  #class-dialog h2 { margin-bottom:10px; font-size:25px; }
+  :is(#class-dialog,#student-dialog) { width:min(580px,calc(100% - 28px)); padding:14px 20px; max-height:calc(100dvh - 16px); }
+  :is(#class-dialog,#student-dialog) h2 { margin-bottom:10px; font-size:25px; }
   #delete-warning { margin-bottom:10px; }
   .dialog-actions { margin-top:14px; }
+}
+@media(min-width:650px) and (max-height:580px) {
+  #student-dialog:not(.deleting) { width:min(790px,calc(100% - 28px)); padding:14px 20px; }
+  #edit-student { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 20px; }
+  #reset-password { grid-column:2; grid-row:1 / span 2; align-self:start; }
+  #edit-student .dialog-actions { grid-column:1 / -1; }
+}
+@media(max-width:500px) and (max-height:695px) {
+  #student-dialog { padding:12px 14px; }
+  #student-dialog h2 { margin-bottom:10px; }
+  #edit-student,.student-names,#student-dialog .dialog-actions { gap:8px; }
+  #reset-password summary { padding-block:9px; }
+  #reset-password[open] { padding-bottom:6px; }
 }

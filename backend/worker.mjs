@@ -1,11 +1,12 @@
-import { authenticate, currentUser, join, limit, Problem, profile, signOut, teacherAction } from './accounts.mjs';
+import { authenticate, changeStudent, currentUser, join, limit, loginSalt, Problem, profile, signOut, teacherAction } from './accounts.mjs';
 
 const site = 'https://csrevision.org.uk';
 const methods = new Map([
   ['/health', 'GET'], ['/session', 'GET'], ['/login', 'POST'], ['/register', 'POST'],
   ['/logout', 'POST'], ['/classes/join', 'POST'], ['/classes', 'POST'],
   ['/classes/cards', 'POST'], ['/classes/code', 'POST'], ['/classes/add', 'POST'], ['/classes/members', 'POST'],
-  ['/classes/rename', 'POST'], ['/classes/delete', 'POST']
+  ['/classes/rename', 'POST'], ['/classes/delete', 'POST'],
+  ['/login/salt', 'POST'], ['/students/save', 'POST'], ['/students/delete', 'POST']
 ]);
 
 async function readJson(request) {
@@ -37,7 +38,8 @@ async function handle(request, env, path) {
       env.ACCOUNT_PEPPER.length < 43) throw new Problem(503, 'unavailable');
   if (path === '/health') {
     if (!/^[a-f0-9]{64}$/.test(env.CLASS_CODE_KEY || '')) throw new Problem(503, 'unavailable');
-    await env.DB.prepare('SELECT u.id, c.code_box FROM users u JOIN sessions s ON s.user_id = u.id ' +
+    await env.DB.prepare('SELECT u.id, c.code_box, u.login_salt, u.student_version FROM users u ' +
+      'LEFT JOIN student_managers a ON a.user_id = u.id JOIN sessions s ON s.user_id = u.id ' +
       'JOIN memberships m ON m.user_id = u.id JOIN classes c ON c.id = m.class_id LIMIT 0').all();
     return { body: { ready: true } };
   }
@@ -48,6 +50,7 @@ async function handle(request, env, path) {
   const data = await readJson(request);
   if (path === '/logout') return signOut(request, env.DB);
   await limit(env.NETWORK_LIMIT, request.headers.get('CF-Connecting-IP') || 'local');
+  if (path === '/login/salt') return { body: await loginSalt(env, data.email) };
   if (path === '/register' || path === '/login') {
     const registration = path === '/register';
     const { user, cookie } = await authenticate(request, env, data, registration);
@@ -57,6 +60,9 @@ async function handle(request, env, path) {
   }
   const user = await currentUser(request, env.DB);
   if (!user) throw new Problem(401, 'signed_out');
+  if (path === '/students/save' || path === '/students/delete') {
+    return { body: await changeStudent(env, user, path, data) };
+  }
   if (path === '/classes/join') {
     if (user.teacher) throw new Problem(403, 'forbidden');
     await limit(env.ACCOUNT_LIMIT, 'join:' + user.id);

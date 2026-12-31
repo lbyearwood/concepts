@@ -1,7 +1,7 @@
-import { api, loginKey } from './account-api.mjs?v=1';
+import { api, newPassword, signInKeys } from './account-api.mjs?v=2';
 
 import { accountMenu } from './account-menu.mjs?v=1';
-import { teacherDashboard } from './teacher.mjs?v=2';
+import { teacherDashboard } from './teacher.mjs?v=3';
 
 const get = id => document.getElementById(id);
 const form = get('login-form');
@@ -26,6 +26,10 @@ const messages = {
   invalid_name: 'Enter a first name and surname.',
   invalid_email: 'Enter a valid email address.',
   invalid_password: 'Use at least 15 characters for your password.',
+  email_taken: 'That email address is already in use. Enter a different one.',
+  password_needed: 'Set a new password to change the sign-in email on this older account.',
+  student_changed: 'This student record has changed. Close this window and reopen the register.',
+  confirm_email: 'Enter the student’s current email address exactly.',
   invalid_login: 'The email address or password is incorrect. Try again.',
   registration_failed: 'We couldn’t create this account. If you’ve registered before, try signing in.',
   signed_out: 'Your session has ended. Sign in again.',
@@ -41,7 +45,7 @@ const messages = {
 };
 
 function feedback(text, failed = false) {
-  const error = get('class-dialog').open ? get('class-change-error') : get(teacher.hidden ? 'login-error' : 'teacher-error');
+  const error = document.querySelector('dialog[open] .login-error') || get(teacher.hidden ? 'login-error' : 'teacher-error');
   const notice = get(teacher.hidden ? 'account-notice' : 'teacher-status');
   error.hidden = notice.hidden = true;
   if (!text) return;
@@ -153,10 +157,10 @@ onSubmit('login-form', async () => {
   const email = get('login-email').value.trim().toLowerCase();
   if (registering && [...password.value].length < 15) throw new Error('invalid_password');
   const code = get('class-code').value.trim();
-  const key = loginKey(email, password.value);
+  const credentials = registering ? newPassword(password.value) : signInKeys(email, password.value);
   password.value = '';
   hidePassword();
-  const payload = { email, key: await key };
+  const payload = { email, ...await credentials };
   if (registering) Object.assign(payload, { firstName: get('first-name').value, surname: get('surname').value, code });
   const result = await api(registering ? '/register' : '/login', payload);
   // Confirm the browser actually accepted the session before showing personal details.

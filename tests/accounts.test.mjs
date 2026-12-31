@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../backend/worker.mjs';
-import { loginKey } from '../assets/account-api.mjs';
+import { loginKey, newPassword, signInKeys } from '../assets/account-api.mjs';
 
 const migration = readFileSync(new URL('../backend/migrations/0001_accounts.sql', import.meta.url), 'utf8');
 const site = 'https://csrevision.org.uk';
@@ -17,6 +17,7 @@ function fixture(t) {
   sql.exec('PRAGMA foreign_keys=ON');
   sql.exec(migration);
   sql.exec(readFileSync(new URL('../backend/migrations/0002_class_cards.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../backend/migrations/0003_student_editor.sql', import.meta.url), 'utf8'));
   function prepare(text, args = []) {
     const stmt = sql.prepare(text);
     return {
@@ -262,6 +263,148 @@ test('students can join on registration or later and replacement codes keep exis
   assert.deepEqual((await call('/session', null, first.cookie)).body.account.classes, classInfo);
   assert.ok(!JSON.stringify(roster.body).includes(updated.body.code));
   assert.ok(!JSON.stringify(roster.body).includes(first.body.account.reference));
+});
+
+async function editorFixture(t) {
+  const { sql, call, teacher } = fixture(t);
+  const owner = await teacher();
+  const manager = email => sql.prepare('INSERT INTO student_managers(user_id) SELECT id FROM users WHERE email=?').run(email);
+  manager('teacher@example.test');
+  const group = (await call('/classes', { name: 'Computing' }, owner)).body;
+  const register = async email => (await call('/register', {
+    ...post, email, ...await newPassword('original test passphrase'), code: group.code
+  }));
+  const student = await register(post.email);
+  const login = async (email, password) => call('/login', {
+    email, ...await signInKeys(email, password, async (path, body) => (await call(path, body)).body)
+  });
+  const members = async () => (await call('/classes/members', { classId: group.id }, owner)).body.members;
+  const target = { studentId: student.body.account.reference, classId: group.id, version: 0 };
+  const data = { ...target, firstName: post.firstName, surname: post.surname, email: post.email };
+  return { sql, call, teacher, owner, manager, group, register, student, login, members, data };
+}
+
+test('edits preserve enrolment, change sign-in address independently and revoke old credentials and sessions', async t => {
+  const { call, owner, group, student, login, members, data } = await editorFixture(t);
+  const record = (await members())[0];
+  assert.equal(record.id, data.studentId);
+  assert.equal(record.legacy, 0);
+  const name = { ...data, firstName: 'Amira', surname: 'Khan' };
+  assert.equal((await call('/students/save', name, owner)).status, 200);
+  const renamed = (await call('/session', null, student.cookie)).body.account;
+  assert.equal(renamed.firstName, 'Amira');
+  assert.equal(renamed.surname, 'Khan');
+  assert.equal(renamed.classes[0].id, group.id);
+  assert.equal((await call('/students/save', data, owner)).status, 409);
+  const email = 'amira@example.test';
+  const change = { ...name, email: ' Amira@Example.test ', version: 1 };
+  assert.equal((await call('/students/save', change, owner)).status, 200);
+  assert.equal((await call('/session', null, student.cookie)).body.account, null);
+  assert.equal((await login(post.email, 'original test passphrase')).status, 401);
+  const a = await login(email, 'original test passphrase');
+  const b = await login(email, 'original test passphrase');
+  assert.equal(a.status, 200);
+  assert.equal(b.status, 200);
+  assert.equal(a.body.account.classes[0].id, group.id);
+  await assert.rejects(newPassword('short'), /invalid_password/);
+  const reset = { ...change, version: 2, ...await newPassword('a different test passphrase') };
+  const saved = await call('/students/save', reset, owner);
+  assert.deepEqual(saved.body, { saved: true });
+  for (const session of [a, b]) assert.equal((await call('/session', null, session.cookie)).body.account, null);
+  assert.equal((await login(email, 'original test passphrase')).status, 401);
+  assert.equal((await login(email, 'a different test passphrase')).status, 200);
+  assert.deepEqual(await members(), [{ id: data.studentId, firstName: 'Amira', surname: 'Khan', email, version: 3, legacy: 0 }]);
+});
+
+test('student writes require a designated manager, an owned active register and the correct student', async t => {
+  const { call, owner, data, student, teacher, manager, sql, members } = await editorFixture(t);
+  const other = await teacher('other@example.test');
+  const second = (await call('/classes', { name: 'Different owner' }, other)).body;
+  const viaEmail = await call('/classes/add', { classId: second.id, email: data.email }, other);
+  assert.equal(viaEmail.body.members[0].id, undefined);
+  const both = { ...data, classId: second.id, confirmEmail: data.email };
+  for (const route of ['/students/save', '/students/delete']) {
+    assert.equal((await call(route, data)).status, 401);
+    assert.equal((await call(route, data, student.cookie)).status, 403);
+    assert.equal((await call(route, both, other)).status, 403);
+  }
+  manager('other@example.test');
+  const stranger = (await call('/register', { ...post, email: 'outside@example.test' })).body.account;
+  const teacherID = (await call('/session', null, owner)).body.account.reference;
+  for (const route of ['/students/save', '/students/delete']) {
+    for (const id of [stranger.reference, teacherID]) {
+      assert.equal((await call(route, { ...data, studentId: id, confirmEmail: data.email }, owner)).status, 409);
+    }
+    assert.equal((await call(route, { ...data, confirmEmail: data.email }, other)).status, 409);
+    assert.equal((await call(route, both, owner)).status, 409);
+  }
+  assert.equal((await members()).length, 1);
+  sql.prepare('UPDATE classes SET active = 0 WHERE id = ?').run(data.classId);
+  assert.equal((await call('/students/delete', { ...data, confirmEmail: data.email }, owner)).status, 409);
+});
+
+test('invalid student changes and duplicate emails leave names, passwords and sessions intact', async t => {
+  const { call, data, owner, student, register, members } = await editorFixture(t);
+  await register('taken@example.test');
+  const initial = await members();
+  for (const change of [{ email: 'broken' }, { firstName: ' ' }, { surname: '' }, { key: 'bad' }, { salt: 'bad' }]) {
+    assert.equal((await call('/students/save', { ...data, ...change }, owner)).status, 400);
+  }
+  const duplicate = await call('/students/save', { ...data, firstName: 'Other',
+    email: 'TAKEN@example.test', ...await newPassword('unused test passphrase') }, owner);
+  assert.equal(duplicate.body.error, 'email_taken');
+  assert.deepEqual(await members(), initial);
+  assert.ok((await call('/session', null, student.cookie)).body.account);
+});
+
+test('deletion requires the exact current email and removes only the selected account from all registers', async t => {
+  const { call, owner, student, data, register, members } = await editorFixture(t);
+  const other = await register('another@example.test');
+  const second = (await call('/classes', { name: 'Second' }, owner)).body;
+  await call('/classes/add', { classId: second.id, email: post.email }, owner);
+  const remove = confirmEmail => call('/students/delete', { ...data, confirmEmail }, owner);
+  for (const wrong of [undefined, '', post.email.toUpperCase(), post.email + ' ', 'another@example.test']) {
+    assert.equal((await remove(wrong)).status, 400);
+  }
+  assert.equal((await members()).length, 2);
+  assert.deepEqual((await remove(post.email)).body, { deleted: true });
+  assert.equal((await remove(post.email)).status, 409);
+  assert.equal((await call('/session', null, student.cookie)).body.account, null);
+  assert.ok((await call('/session', null, other.cookie)).body.account);
+  assert.equal((await members())[0].email, 'another@example.test');
+  assert.equal((await call('/classes/members', { classId: second.id }, owner)).body.members.length, 0);
+  assert.equal((await call('/classes/cards', {}, owner)).body.classes.length, 2);
+});
+
+test('changing a legacy email requires a new password and invalidates a stale delete confirmation', async t => {
+  const { call, owner, group, login, members } = await editorFixture(t);
+  const email = 'legacy-edit@example.test';
+  const old = await call('/register', { ...post, email, code: group.code, key: await loginKey(email, 'previous login test phrase') });
+  const target = { classId: group.id, studentId: old.body.account.reference, version: 0 };
+  const changes = { ...target, firstName: post.firstName, surname: post.surname, email: 'changed@example.test' };
+  assert.equal((await members()).find(m => m.id === target.studentId).legacy, 1);
+  assert.equal((await call('/students/save', changes, owner)).body.error, 'password_needed');
+  assert.ok((await call('/session', null, old.cookie)).body.account);
+  const reset = await newPassword('a replacement test password');
+  assert.equal((await call('/students/save', { ...changes, ...reset }, owner)).status, 200);
+  assert.equal((await call('/session', null, old.cookie)).body.account, null);
+  assert.equal((await call('/students/delete', { ...target, confirmEmail: email }, owner)).status, 409);
+  assert.equal((await login(changes.email, 'a replacement test password')).status, 200);
+  assert.equal((await members()).find(m => m.id === target.studentId).legacy, 0);
+});
+
+test('new login form still accepts existing accounts and never returns the original email in salt lookup', async t => {
+  const { call, login } = await editorFixture(t);
+  const email = 'legacy@example.test';
+  const password = 'previous login test phrase';
+  await call('/register', { ...post, email, key: await loginKey(email, password) });
+  assert.equal((await login(email, password)).status, 200);
+  for (const value of [email, 'unknown@example.test', post.email]) {
+    const actual = (await call('/login/salt', { email: value })).body;
+    assert.deepEqual(Object.keys(actual), ['salt']);
+    assert.match(actual.salt, /^[0-9a-f]{32}$/);
+    assert.deepEqual((await call('/login/salt', { email: value })).body, actual);
+  }
 });
 
 test('expired sessions, inactive classes, unknown origins and malformed requests fail safely', async t => {
