@@ -1,0 +1,102 @@
+/* Teacher workspace. The public sign-in and student forms keep their own layout. */
+.show-teacher :is(.home-header, .login-layout, .login-footer) { display:none; }
+.show-teacher .login-shell { display:block; width:100%; padding:0; }
+.teacher {
+  --blue:#3500ed;
+  --yellow:#ffe52d;
+  --ui-bold:900 18px/1.2 "Arial Black",Arial,Helvetica,sans-serif;
+  display:grid;
+  grid-template-columns:clamp(238px,20vw,300px) minmax(0,1fr);
+  min-height:100vh;
+  min-height:100dvh;
+  color:var(--ink);
+}
+.teacher svg { display:block; flex:none; width:25px; height:25px; fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
+.teacher-nav { position:sticky; top:0; display:flex; flex-direction:column; align-self:start; height:100vh; height:100dvh; overflow:auto; border-right:2px solid var(--ink); }
+.teacher-brand { display:block; margin:18px auto 30px; max-width:60%; }
+.teacher-brand img { display:block; width:100%; max-width:170px; height:auto; }
+.teacher-nav nav { display:grid; gap:6px; padding:0 10px 22px; }
+.teacher-nav button, .class-card :is(.copy-code,.view-students) { display:flex; align-items:center; border:0; text-align:left; background:white; color:var(--ink); min-height:44px; }
+.teacher-nav button { min-height:56px; padding:12px; gap:12px; font:var(--ui-bold); font-size:clamp(16px,1.23vw,19px); }
+.teacher-nav button:hover, .class-card :is(.view-students,.copy-code):hover { background:#fff6be; }
+.teacher-nav button[aria-current] { background:var(--blue); color:white; }
+.teacher-profile { padding:21px 22px 16px; margin-top:auto; border-top:2px solid var(--ink); overflow-wrap:anywhere; }
+.teacher-profile strong { font:var(--ui-bold); font-size:21px; }
+.teacher-profile span { display:block; margin:3px 0 10px; font-size:15px; color:var(--muted); }
+.teacher-profile button { margin-left:-10px; min-height:44px; }
+.teacher-content { padding:clamp(22px,2.5vw,44px); min-width:0; }
+.teacher-header { display:flex; align-items:center; gap:18px; border-bottom:3px solid var(--ink); padding-bottom:24px; margin-bottom:26px; }
+.teacher-header h1 { flex:1; min-width:0; margin:0; font-size:clamp(36px,4.2vw,64px); letter-spacing:-.04em; line-height:1.1; overflow-wrap:anywhere; }
+.teacher-header h1:focus { outline:0; }
+.teacher .account-action { display:inline-flex; gap:8px; align-items:center; justify-content:center; font:var(--ui-bold); font-size:17px; min-height:48px; padding:10px 17px; }
+#new-class { white-space:nowrap; font-size:clamp(17px,1.37vw,22px); }
+#new-class span { font:900 1.25em/1 Arial,sans-serif; }
+#teacher-menu { flex:none; }
+#teacher-menu .home-account { border:2px solid var(--ink); min-height:48px; width:48px; }
+.teacher-content h2 { font-size:clamp(27px,2.45vw,38px); line-height:1.16; margin:0 0 21px; letter-spacing:-.025em; }
+.teacher-content :is(.login-error,.teacher-status) { margin:0 0 22px; max-width:62ch; overflow-wrap:anywhere; }
+#class-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,285px),1fr)); gap:clamp(14px,1.5vw,24px); align-items:stretch; }
+.class-card { display:flex; flex-direction:column; min-width:0; border:2px solid var(--ink); background:white; }
+.class-card h3 { display:flex; align-items:center; margin:0; padding:15px 18px; min-height:68px; font-size:clamp(21px,1.6vw,26px); letter-spacing:-.025em; line-height:1.18; overflow-wrap:anywhere; background:var(--teal); }
+.class-card:nth-child(3n + 2) h3 { background:#ff901d; }
+.class-card:nth-child(3n) h3 { background:#b0ef1b; }
+.student-count { display:flex; align-items:center; gap:12px; margin:19px 18px 17px; font:var(--ui-bold); }
+.student-count svg { width:31px; height:31px; }
+.class-code { display:flex; gap:6px; align-items:flex-end; justify-content:space-between; padding:0 12px 16px 18px; }
+.class-code strong { display:block; margin-bottom:3px; font-size:15px; }
+.code-value { display:block; font:700 clamp(18px,1.45vw,23px)/1.32 Consolas,"Courier New",monospace; letter-spacing:.01em; overflow-wrap:anywhere; user-select:all; }
+.copy-code { flex:none; justify-content:center; padding:6px; width:44px; }
+.card-actions { margin:auto 14px 0; padding-block:5px; border-top:2px solid var(--ink); }
+.class-card .view-students,.replace-code summary { padding:9px 5px; font:var(--ui-bold); color:var(--blue); cursor:pointer; }
+.class-card .view-students { width:100%; gap:8px; }
+.class-card .view-students svg { width:23px; }
+.replace-code summary { min-height:44px; font-size:17px; }
+.replace-code summary:hover { background:#fff6be; }
+.replace-code p { margin:7px 4px 12px; }
+.replace-code .account-action { margin:0 0 10px 4px; font-size:16px; }
+.teacher .login-field label { font-size:17px; }
+#create-class { max-width:620px; margin-bottom:32px; }
+#register-fields { display:grid; grid-template-columns:minmax(195px, .85fr) minmax(390px,1.5fr); gap:24px; max-width:1040px; }
+#class-picker { display:block; width:100%; min-width:0; height:48px; padding:0 10px; background:white; color:inherit; border:2px solid var(--ink); font:inherit; }
+#roster { margin-top:32px; max-width:1040px; }
+#roster .class-list { gap:5px; }
+#roster .class-list li { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:8px; align-items:center; padding:12px; overflow-wrap:anywhere; }
+#roster .class-list small { font-size:16px; color:var(--ink); }
+@media(min-width:1500px) {
+  #class-cards { grid-template-columns:repeat(auto-fill,minmax(315px,1fr)); }
+}
+@media(max-width:1030px) {
+  #register-fields { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .teacher-header { gap:12px; }
+  .teacher-header h1 { font-size:36px; }
+}
+@media(max-width:880px) {
+  .teacher { display:block; }
+  .teacher-nav { display:block; position:static; height:auto; border:0; overflow:visible; }
+  .teacher-brand { width:98px; margin:8px 16px 12px; }
+  .teacher-nav nav { display:grid; padding:0 12px; grid-template-columns:repeat(3,1fr); border-bottom:2px solid var(--ink); gap:6px; }
+  .teacher-nav nav button { flex-direction:column; justify-content:center; min-height:61px; gap:4px; padding:7px 2px; font-size:14px; text-align:center; }
+  .teacher-nav svg { width:21px; height:21px; }
+  .teacher-profile { display:none; }
+  #teacher-menu { position:absolute; top:14px; right:16px; }
+  .teacher-content { padding:20px 16px 30px; }
+  .teacher-header { margin-bottom:20px; padding-bottom:17px; }
+  .teacher-header h1 { font-size:clamp(29px,5.5vw,38px); }
+}
+@media(max-width:600px) {
+  .teacher-header { flex-wrap:wrap; gap:16px; }
+  .teacher-header h1 { flex-basis:100%; }
+  #new-class { font-size:16px; min-height:44px; }
+  .teacher-nav nav { padding-inline:5px; gap:2px; }
+  .teacher-nav nav button { font-size:13px; }
+  .teacher-content h2 { font-size:25px; margin-bottom:16px; }
+  #roster .class-list li { grid-template-columns:minmax(0,1fr); gap:3px; }
+  .teacher .account-row { grid-template-columns:minmax(0,1fr); }
+  .teacher .account-action { min-height:46px; }
+  .class-card h3 { min-height:58px; }
+  .code-value { font-size:20px; }
+}
+@media(max-width:350px) {
+  .teacher-content { padding-inline:12px; }
+  .code-value { font-size:17px; }
+}

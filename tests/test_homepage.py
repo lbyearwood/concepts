@@ -69,6 +69,19 @@ class HomepageTests(unittest.TestCase):
         self.assertTrue(any(t == 'a' and a.get('href') == HUB for t, a in tags))
         self.assertFalse(any(t in {'iframe', 'pre', 'code'} for t, _ in tags))
 
+    def test_teacher_dashboard_and_home_account_navigation(self):
+        pages = course.outputs()
+        self.assertIn('home-account.mjs', pages['index.html'])
+        account = pages['login.html']
+        self.assertNotIn('Account reference', account)
+        self.assertNotIn('Start revising', account)
+        tags = Tags(account).tags
+        self.assertEqual([a['data-view'] for t, a in tags if t == 'button' and 'data-view' in a],
+                         ['dashboard', 'classes', 'students'])
+        self.assertIn('hidden', next(a for _, a in tags if a.get('id') == 'teacher-panel'))
+        for name in ['teacher-menu', 'class-cards', 'class-picker', 'class-members']:
+            self.assertEqual(sum(a.get('id') == name for _, a in tags), 1)
+
     def test_revision_area_reaches_every_existing_topic_and_tutorial(self):
         tags = Tags(course.outputs()[HUB]).tags
         links = {posixpath.normpath(posixpath.join(posixpath.dirname(HUB), attrs['href']))

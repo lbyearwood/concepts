@@ -16,6 +16,7 @@ function fixture(t) {
   t.after(() => sql.close());
   sql.exec('PRAGMA foreign_keys=ON');
   sql.exec(migration);
+  sql.exec(readFileSync(new URL('../backend/migrations/0002_class_cards.sql', import.meta.url), 'utf8'));
   function prepare(text, args = []) {
     const stmt = sql.prepare(text);
     return {
@@ -39,7 +40,8 @@ function fixture(t) {
     }
   };
   const allow = { limit: () => ({ success: true }) };
-  const env = { DB, ACCOUNT_PEPPER: 'local-only'.repeat(6), NETWORK_LIMIT: allow, ACCOUNT_LIMIT: allow };
+  const env = { DB, ACCOUNT_PEPPER: 'local-only'.repeat(6), CLASS_CODE_KEY: 'af'.repeat(32),
+    NETWORK_LIMIT: allow, ACCOUNT_LIMIT: allow };
   async function call(path, body, cookie = '', options = {}) {
     const headers = {
       Origin: site, Cookie: cookie, 'Content-Type': 'application/json',
@@ -114,6 +116,60 @@ test('a teacher can add an existing student without a code and registrations sta
   assert.deepEqual((await call('/session', null, owner)).body.account.owned, profile.classes);
   assert.deepEqual((await call('/classes/members', { classId }, owner)).body.members, added.body.members);
   assert.equal(sql.prepare('SELECT COUNT(*) n FROM users').get().n, 2);
+});
+
+test('only the owner can see active class cards, codes and unique enrolment counts', async t => {
+  const { sql, call, teacher } = fixture(t);
+  const owner = await teacher();
+  const other = await teacher('other@example.test');
+  const cards = cookie => call('/classes/cards', {}, cookie);
+  assert.deepEqual((await cards(owner)).body.classes, []);
+  const group = (await call('/classes', { name: 'Computing' }, owner)).body;
+  const student = (await call('/register', post)).cookie;
+  assert.equal((await cards()).status, 401);
+  assert.equal((await cards(student)).status, 403);
+  assert.deepEqual((await cards(other)).body.classes, []);
+  const first = await cards(owner);
+  assert.equal(first.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(first.body.classes, [{ ...group, studentCount: 0 }]);
+  const target = { classId: group.id, email: post.email };
+  await call('/classes/add', target, owner);
+  await call('/classes/add', target, owner);
+  assert.deepEqual((await cards(owner)).body.classes, [{ ...group, studentCount: 1 }]);
+  const rotated = (await call('/classes/code', target, owner)).body;
+  assert.notEqual(rotated.code, group.code);
+  assert.deepEqual((await cards(owner)).body.classes, [{ ...rotated, studentCount: 1 }]);
+  for (const cookie of [owner, student, other]) {
+    assert.ok(!JSON.stringify((await call('/session', null, cookie)).body).includes(rotated.code));
+  }
+  sql.exec('UPDATE classes SET active = 0');
+  assert.deepEqual((await cards(owner)).body.classes, []);
+});
+
+test('a legacy class keeps accepting the original code even before a display copy is saved', async t => {
+  const { sql, call, teacher } = fixture(t);
+  const owner = await teacher();
+  const group = (await call('/classes', { name: 'Computing' }, owner)).body;
+  sql.exec('UPDATE classes SET code_box = NULL');
+  const student = await call('/register', { ...post, code: group.code });
+  assert.equal(student.body.failedCode, false);
+  assert.deepEqual((await call('/classes/cards', {}, owner)).body.classes,
+    [{ id: group.id, name: group.name, studentCount: 1, code: null }]);
+});
+
+test('class code display needs the matching class, owner and configured key', async t => {
+  const { sql, env, call, teacher } = fixture(t);
+  const owner = await teacher();
+  await call('/classes', { name: 'Computing' }, owner);
+  const row = sql.prepare('SELECT * FROM classes').get();
+  const { readCode, openClassKey } = await import('../backend/class-codes.mjs');
+  const key = await openClassKey(env.CLASS_CODE_KEY);
+  assert.ok(row.code_box);
+  await assert.rejects(readCode(key, { ...row, id: 'different' }));
+  await assert.rejects(readCode(key, { ...row, owner_id: 'different' }));
+  env.CLASS_CODE_KEY = undefined;
+  assert.equal((await call('/health')).status, 503);
+  assert.equal((await call('/classes/cards', {}, owner)).status, 503);
 });
 
 test('student and other teacher cannot list, edit or rotate a class they do not own', async t => {

@@ -1,3 +1,5 @@
+import { openClassKey, readCode, sealCode } from './class-codes.mjs';
+
 const utf8 = new TextEncoder();
 const hex = bytes => Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('');
 const randomHex = size => hex(crypto.getRandomValues(new Uint8Array(size)));
@@ -142,15 +144,28 @@ function newCode() {
 
 // Roles are granted out of band by the D1 administrator. No client-provided
 // role, owner or user ID is used to authorise a request.
-export async function teacherAction(db, user, path, data) {
+export async function teacherAction(db, user, path, data, codeSecret) {
   if (!user.teacher) throw new Problem(403, 'forbidden');
+  if (path === '/classes/cards') {
+    const key = await openClassKey(codeSecret);
+    const { results } = await db.prepare(
+      'SELECT c.id, c.name, c.owner_id, c.code_box, ' +
+      '(SELECT COUNT(*) FROM memberships m WHERE m.class_id = c.id) AS studentCount ' +
+      'FROM classes c WHERE c.owner_id = ? AND c.active = 1 ORDER BY c.name COLLATE NOCASE, c.id'
+    ).bind(user.id).all();
+    const classes = await Promise.all(results.map(async row => ({
+      id: row.id, name: row.name, studentCount: row.studentCount, code: await readCode(key, row)
+    })));
+    return { classes };
+  }
   if (path === '/classes') {
     const name = cleanName(data.name);
     if (!name) throw new Problem(400, 'invalid_class_name');
     const id = crypto.randomUUID();
     const code = newCode();
-    await db.prepare('INSERT INTO classes(id, owner_id, name, code_hash) VALUES (?, ?, ?, ?)')
-      .bind(id, user.id, name, await digest(code)).run();
+    const box = await sealCode(await openClassKey(codeSecret), { id, owner_id: user.id }, code);
+    await db.prepare('INSERT INTO classes(id, owner_id, name, code_hash, code_box) VALUES (?, ?, ?, ?, ?)')
+      .bind(id, user.id, name, await digest(code), box).run();
     return { id, name, code };
   }
   const group = await db.prepare('SELECT id, name FROM classes WHERE id = ? AND owner_id = ? AND active = 1')
@@ -158,8 +173,9 @@ export async function teacherAction(db, user, path, data) {
   if (!group) throw new Problem(404, 'no_class');
   if (path === '/classes/code') {
     const code = newCode();
-    await db.prepare('UPDATE classes SET code_hash = ? WHERE id = ? AND owner_id = ?')
-      .bind(await digest(code), group.id, user.id).run();
+    const box = await sealCode(await openClassKey(codeSecret), { id: group.id, owner_id: user.id }, code);
+    await db.prepare('UPDATE classes SET code_hash = ?, code_box = ? WHERE id = ? AND owner_id = ?')
+      .bind(await digest(code), box, group.id, user.id).run();
     return { ...group, code };
   }
   if (path === '/classes/add') {

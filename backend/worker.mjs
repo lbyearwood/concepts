@@ -4,7 +4,7 @@ const site = 'https://csrevision.org.uk';
 const methods = new Map([
   ['/health', 'GET'], ['/session', 'GET'], ['/login', 'POST'], ['/register', 'POST'],
   ['/logout', 'POST'], ['/classes/join', 'POST'], ['/classes', 'POST'],
-  ['/classes/code', 'POST'], ['/classes/add', 'POST'], ['/classes/members', 'POST']
+  ['/classes/cards', 'POST'], ['/classes/code', 'POST'], ['/classes/add', 'POST'], ['/classes/members', 'POST']
 ]);
 
 async function readJson(request) {
@@ -35,7 +35,8 @@ async function handle(request, env, path) {
   if (!env.DB || !env.ACCOUNT_LIMIT || !env.NETWORK_LIMIT || !env.ACCOUNT_PEPPER ||
       env.ACCOUNT_PEPPER.length < 43) throw new Problem(503, 'unavailable');
   if (path === '/health') {
-    await env.DB.prepare('SELECT u.id FROM users u JOIN sessions s ON s.user_id = u.id ' +
+    if (!/^[a-f0-9]{64}$/.test(env.CLASS_CODE_KEY || '')) throw new Problem(503, 'unavailable');
+    await env.DB.prepare('SELECT u.id, c.code_box FROM users u JOIN sessions s ON s.user_id = u.id ' +
       'JOIN memberships m ON m.user_id = u.id JOIN classes c ON c.id = m.class_id LIMIT 0').all();
     return { body: { ready: true } };
   }
@@ -61,7 +62,7 @@ async function handle(request, env, path) {
     if (!await join(env.DB, user.id, data.code)) throw new Problem(404, 'invalid_code');
     return { body: { account: await profile(env.DB, user) } };
   }
-  return { body: await teacherAction(env.DB, user, path, data) };
+  return { body: await teacherAction(env.DB, user, path, data, env.CLASS_CODE_KEY) };
 }
 
 export default {

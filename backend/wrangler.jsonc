@@ -6,7 +6,7 @@
   "preview_urls": false,
   "routes": [{ "pattern": "api.csrevision.org.uk", "custom_domain": true }],
   "observability": { "enabled": false },
-  "secrets": { "required": ["ACCOUNT_PEPPER"] },
+  "secrets": { "required": ["ACCOUNT_PEPPER", "CLASS_CODE_KEY"] },
   "d1_databases": [
     {
       "binding": "DB",

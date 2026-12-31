@@ -1,5 +1,8 @@
 import { api, loginKey } from './account-api.mjs?v=1';
 
+import { accountMenu } from './account-menu.mjs?v=1';
+import { teacherDashboard } from './teacher.mjs?v=1';
+
 const get = id => document.getElementById(id);
 const form = get('login-form');
 const panel = document.querySelector('.login-layout');
@@ -9,9 +12,13 @@ const password = get('login-password');
 const eye = form.querySelector('.password-toggle');
 const submit = form.querySelector('.login-submit');
 const onward = document.querySelector('.login-continue');
-const picker = get('class-picker');
-const error = get('login-error');
-const notice = get('account-notice');
+const headerActions = document.querySelector('.home-header-actions');
+const teacher = get('teacher-panel');
+const dashboard = teacherDashboard({ run, feedback, logout });
+const menu = accountMenu(document.querySelector('.home-account'), logout, () => {
+  if (!teacher.hidden) dashboard.home();
+  else heading.focus();
+});
 let registering = false;
 let busy = false;
 
@@ -33,6 +40,8 @@ const messages = {
 };
 
 function feedback(text, failed = false) {
+  const error = get(teacher.hidden ? 'login-error' : 'teacher-error');
+  const notice = get(teacher.hidden ? 'account-notice' : 'teacher-status');
   error.hidden = notice.hidden = true;
   if (!text) return;
   const target = failed ? error : notice;
@@ -48,11 +57,14 @@ function hidePassword() {
 }
 
 function showForm(create) {
+  dashboard.reset();
+  headerActions.append(menu.wrapper);
+  menu.update(null);
   registering = create;
   feedback();
   get('auth-panel').hidden = false;
   get('account-panel').hidden = true;
-  panel.classList.remove('signed-in', 'teacher-mode');
+  panel.classList.remove('signed-in');
   get('sign-out').hidden = true;
   panel.classList.toggle('registering', create);
   heading.textContent = submit.textContent = create ? 'Create account' : 'Sign in';
@@ -68,68 +80,29 @@ function showForm(create) {
   password.value = '';
   hidePassword();
   onward.textContent = 'Continue without signing in';
-  get('account-email').textContent = get('new-code').textContent = get('account-reference').textContent = '';
-  document.querySelector('.account-info').open = false;
-  for (const id of ['class-members', 'class-picker', 'student-classes']) get(id).replaceChildren();
-  for (const id of ['join-form', 'create-class', 'add-student']) get(id).reset();
-  get('manage-class').hidden = get('roster').hidden = get('issued-code').hidden = true;
-  get('replace-code').open = false;
+  get('account-email').textContent = '';
+  get('student-classes').replaceChildren();
+  get('join-form').reset();
 }
 
 async function run(action) {
   if (busy) return;
   busy = true;
   feedback();
-  panel.setAttribute('aria-busy', 'true');
+  get('login-main').setAttribute('aria-busy', 'true');
   form.querySelector('fieldset').disabled = true;
-  for (const control of panel.querySelectorAll('button, select, #account-panel input')) control.disabled = true;
+  for (const control of document.querySelectorAll('button, select, #account-panel input, #teacher-panel input')) control.disabled = true;
   try {
     await action();
   } catch (e) {
     if (e.message === 'signed_out') showForm(false);
     feedback(Object.hasOwn(messages, e.message) ? messages[e.message] : messages.unavailable, true);
   } finally {
-    panel.removeAttribute('aria-busy');
+    get('login-main').removeAttribute('aria-busy');
     form.querySelector('fieldset').disabled = false;
-    for (const control of panel.querySelectorAll('button, select, #account-panel input')) control.disabled = false;
+    for (const control of document.querySelectorAll('button, select, #account-panel input, #teacher-panel input')) control.disabled = false;
     busy = false;
   }
-}
-
-function item(text, detail) {
-  const li = document.createElement('li');
-  li.textContent = text;
-  if (detail) {
-    const small = document.createElement('small');
-    small.textContent = detail;
-    li.append(small);
-  }
-  return li;
-}
-
-function showMembers(result) {
-  get('roster-title').textContent = 'Students (' + result.members.length + ')';
-  get('class-members').replaceChildren(...result.members.map(m => item(m.firstName + ' ' + m.surname, m.email)));
-}
-
-function hideCode() {
-  get('issued-code').hidden = true;
-  get('new-code').textContent = '';
-  get('replace-code').open = false;
-}
-
-function showCode(code) {
-  get('new-code').textContent = code.match(/.{4}/g).join('-');
-  get('issued-code').hidden = false;
-  get('replace-code').open = false;
-}
-
-async function loadMembers() {
-  hideCode();
-  get('add-student').reset();
-  get('class-members').replaceChildren();
-  get('roster-title').textContent = 'Students';
-  showMembers(await api('/classes/members', { classId: picker.value }));
 }
 
 async function showAccount(user) {
@@ -138,23 +111,23 @@ async function showAccount(user) {
   get('auth-panel').hidden = true;
   panel.classList.remove('registering');
   panel.classList.add('signed-in');
-  panel.classList.toggle('teacher-mode', user.teacher);
+  menu.update(user);
+  if (user.teacher) {
+    get('teacher-menu').append(menu.wrapper);
+    return dashboard.open(user);
+  }
   get('sign-out').hidden = false;
   get('account-panel').hidden = false;
   heading.textContent = user.firstName + ' ' + user.surname;
   document.title = 'My account | CSRevision';
   get('account-email').textContent = user.email;
-  get('account-reference').textContent = user.reference;
   onward.textContent = 'Start revising';
-  get('student-panel').hidden = user.teacher;
-  get('teacher-panel').hidden = !user.teacher;
-  if (user.teacher) {
-    picker.replaceChildren(...user.owned.map(c => new Option(c.name, c.id)));
-    get('manage-class').hidden = get('roster').hidden = !user.owned.length;
-    if (user.owned.length) await loadMembers();
-  } else {
-    get('student-classes').replaceChildren(...user.classes.map(c => item(c.name)));
-  }
+  get('student-panel').hidden = false;
+  get('student-classes').replaceChildren(...user.classes.map(group => {
+    const li = document.createElement('li');
+    li.textContent = group.name;
+    return li;
+  }));
 }
 
 change.addEventListener('click', () => {
@@ -189,7 +162,7 @@ onSubmit('login-form', async () => {
   const session = await api('/session');
   if (!session.account || session.account.email !== email) throw new Error('blocked_cookie');
   await showAccount(session.account);
-  heading.focus();
+  (session.account.teacher ? get('admin-title') : heading).focus();
   if (result.failedCode) {
     get('join-code').value = code;
     feedback('Your account is ready. ' + messages.invalid_code, true);
@@ -203,34 +176,14 @@ onSubmit('join-form', async () => {
   feedback('You’re in the class.');
 });
 
-onSubmit('create-class', async () => {
-  const group = await api('/classes', { name: get('class-name').value });
-  get('create-class').reset();
-  get('add-student').reset();
-  picker.add(new Option(group.name, group.id));
-  picker.value = group.id;
-  get('manage-class').hidden = get('roster').hidden = false;
-  showMembers({ members: [] });
-  showCode(group.code);
-});
-
-picker.addEventListener('change', () => run(loadMembers));
-get('renew-code').addEventListener('click', () => run(async () => {
-  const result = await api('/classes/code', { classId: picker.value });
-  showCode(result.code);
-}));
-onSubmit('add-student', async () => {
-  const result = await api('/classes/add', { classId: picker.value, email: get('student-email').value });
-  get('add-student').reset();
-  showMembers(result);
-  feedback('The student is in this class.');
-});
-
-get('sign-out').addEventListener('click', () => run(async () => {
-  await api('/logout', {});
-  showForm(false);
-  feedback('You’ve signed out.');
-}));
+function logout() {
+  return run(async () => {
+    await api('/logout', {});
+    showForm(false);
+    feedback('You’ve signed out.');
+  });
+}
+get('sign-out').addEventListener('click', logout);
 
 async function restore() {
   showForm(false);

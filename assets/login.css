@@ -20,7 +20,7 @@
 .login-switch { margin:0 0 15px; }
 .text-action { background:none; border:0; color:var(--blue); padding:0; font:inherit; font-weight:700; min-height:32px; text-decoration:underline; text-underline-offset:4px; }
 .text-action:hover, .login-continue:hover { color:var(--pink); }
-#account-notice, #issued-code { padding:10px 12px; background:#defaf6; border-left:4px solid var(--teal); margin:12px 0 0; }
+#account-notice, .teacher-status { padding:10px 12px; background:#defaf6; border-left:4px solid var(--teal); margin:12px 0 0; }
 .login-page :disabled { cursor:wait; }
 .name-fields { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)); }
 .form-hint { margin:5px 0 0; color:var(--muted); font-size:14px; line-height:1.35; }
@@ -41,26 +41,8 @@
 .account-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
 .account-action { padding:8px 14px; color:var(--ink); font-weight:800; background:var(--yellow); border:2px solid var(--ink); min-height:44px; }
 .account-action:hover { background:var(--blue); color:white; }
-#manage-class { margin-top:16px; }
-#manage-class label { display:block; margin-bottom:6px; font-weight:700; }
-#class-picker { display:block; width:100%; height:46px; padding:0 9px; font:inherit; background:white; border:2px solid var(--ink); }
-#new-code { display:block; font:700 22px/1.4 Consolas,monospace; letter-spacing:.025em; }
-#replace-code { margin:10px 0 16px; }
-#replace-code summary { color:var(--blue); font-weight:700; cursor:pointer; }
-.account-info { margin-top:18px; font-size:14px; color:var(--muted); }
-.account-info summary { cursor:pointer; }
 .account-title { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 #sign-out { flex:none; min-height:44px; }
-#roster { margin-top:18px; border-top:2px solid var(--ink); }
-#roster .class-list { margin-top:15px; }
-.login-layout.teacher-mode { display:block; border-top:7px solid var(--blue); }
-.teacher-mode .login-welcome { display:none; }
-.teacher-mode .login-form-panel { border:0; }
-@media(min-width:761px) and (min-height:561px) {
-  #teacher-panel:has(#roster:not([hidden])) { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1.1fr); column-gap:28px; grid-template-rows:auto auto 1fr; }
-  #teacher-panel #roster { grid-column:2; grid-row:1 / 4; margin:0; padding-left:28px; border:0; border-left:2px solid var(--ink); }
-  #teacher-panel #roster-title { font-size:22px; margin:0 0 12px; }
-}
 .login-layout.signed-in .login-continue { padding:10px 18px; background:var(--blue); border:2px solid var(--ink); color:white; font-size:16px; text-decoration:none; }
 .login-layout.signed-in .login-continue:hover { background:var(--ink); }
 .login-layout.signed-in .login-welcome { justify-content:flex-start; padding-top:46px; }

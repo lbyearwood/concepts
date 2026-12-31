@@ -27,7 +27,8 @@ class lists and request bodies must stay out of site assets, Git, logs and QA.
 
 All new accounts start as students. There is no public role selection.
 An administrator must establish the teacher's identity independently and
-confirm the signed-in **Account reference** directly with the intended teacher.
+confirm the account ID privately with the intended teacher using their own
+authenticated session response. The page no longer displays an account ID.
 Check that both that reference and the exact email match one row. Never grant
 access by email alone, by signup order or by a class code. In the correct
 Cloudflare D1 database, use the verified values as parameters for both statements
@@ -38,12 +39,22 @@ UPDATE users SET is_teacher = 1 WHERE id = ? AND email = ?;
 DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE id = ? AND email = ?);
 ```
 
-Sign in again. Choose **Create class** and record the new code in a private
-place. It appears once. Replacing it invalidates the previous code and retains
-members. A teacher can use **Add student** with a registered student's email
+Sign in again. The account icon on the homepage and in class management opens
+**Dashboard** and **Sign out**. Each card shows the teacher's class, student
+count and current code. **View students** opens that register. Use **Manage
+classes** to create a class or replace its code. Replacing a code invalidates
+the previous code and retains members. In **Manage students**, a teacher can
+use **Add student** with a registered student's email
 without sending an invitation. Repeating the action keeps one membership. The
 teacher can see only the registers for their classes. A student can see only
 their own classes and can enter a code at registration or later.
+
+Only the owner receives codes from `POST /classes/cards`. Joining still uses
+the original code hash. Migration 0002 adds a nullable encrypted copy for
+display. AES-GCM binds each copy to its class and owner using a fresh nonce.
+An older class with only a hash keeps working. Only save an existing code
+after verifying its exact hash, active class and owner. Never silently replace
+a class code while migrating or reading cards.
 
 ## Service maintenance
 
@@ -52,8 +63,8 @@ checks and the full site tests before publishing. Check the Worker separately
 from the Pages build. Work in `backend/` with an authenticated Wrangler session
 for the CSRevision owner and check the configured database name and ID first.
 Use an isolated local database for tests. For a loopback preview use port 8787
-for the Worker and 8766 for the site, and replace the login page's connect-src
-in the local response only. Use fictional identities.
+for the Worker and 8766 for the site. Point the local preview at the loopback
+API in its responses only. Use fictional identities.
 
 The existing D1 database uses the EU jurisdiction. Run `wrangler deploy --dry-run`,
 review outstanding migrations, apply intended changes with
@@ -61,7 +72,10 @@ review outstanding migrations, apply intended changes with
 changes with `wrangler deploy`. Keep the existing `ACCOUNT_PEPPER` secret. A
 replacement breaks existing passwords. Only a brand new installation uses a
 new random 32-byte secret via Wrangler's private secrets file option outside
-the checkout. Never store it in a public or synced folder. Keep workers.dev
+the checkout. Set a separate `CLASS_CODE_KEY` Worker secret once before
+enabling class cards. Use 32 random bytes in lowercase hexadecimal. Keep that
+key unchanged across releases. Replacing it requires re-encrypting all saved
+codes. Never store secrets in a public or synced folder. Keep workers.dev
 and preview URLs disabled. No changes to the main or www records are needed.
 
 Verify `GET /health`, the unauthenticated session and the rejection of

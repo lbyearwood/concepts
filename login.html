@@ -9,9 +9,10 @@
   <meta name="robots" content="noindex">
   <title>Sign in | CSRevision</title>
   <link rel="stylesheet" href="assets/colour-block.css?v=2">
-  <link rel="stylesheet" href="assets/homepage.css?v=2">
-  <link rel="stylesheet" href="assets/login.css?v=2">
-  <script type="module" src="assets/account.mjs?v=1"></script>
+  <link rel="stylesheet" href="assets/homepage.css?v=3">
+  <link rel="stylesheet" href="assets/login.css?v=3">
+  <link rel="stylesheet" href="assets/teacher.css?v=1">
+  <script type="module" src="assets/account.mjs?v=2"></script>
 </head>
 <body class="theme-colour-block login-page">
   <a class="home-skip" href="#login-main">Skip to account</a>
@@ -19,7 +20,6 @@
     <div class="home-container home-header-inner">
       <a class="home-brand" href="index.html" aria-label="CSRevision home"><img src="assets/csrevision-logo.png" width="545" height="325" alt="CSR — csrevision"></a>
       <div class="home-header-actions">
-        <a class="home-button home-header-revise" href="courses/gcse-computer-science/index.html">Start revising</a>
         <a class="home-account" href="login.html" aria-label="Sign in" title="Sign in" aria-current="page"><img src="assets/icons/person-circle.svg" width="34" height="34" alt=""></a>
       </div>
     </div>
@@ -88,48 +88,87 @@
               </div>
             </form>
           </div>
-          <div id="teacher-panel" hidden>
-            <h2>My classes</h2>
-            <form id="create-class" method="post" class="login-field">
-              <label class="login-sr-only" for="class-name">New class name</label>
-              <div class="account-row">
-                <input id="class-name" required maxlength="80" autocomplete="off" placeholder="New class name">
-                <button type="submit" class="account-action">Create class</button>
-              </div>
-            </form>
-            <div id="manage-class" hidden>
-              <label for="class-picker">Choose a class</label>
-              <select id="class-picker"></select>
-              <div id="issued-code" hidden>
-                <strong>Class code</strong> <output id="new-code"></output>
-                <p class="form-hint">Save this code now. It’s only shown once.</p>
-              </div>
-              <details id="replace-code">
-                <summary>Replace class code</summary>
-                <p class="form-hint">The old code will stop working. Students who have already joined will stay in the class.</p>
-                <button type="button" id="renew-code" class="text-action">Generate a new code</button>
-              </details>
-            </div>
-            <section id="roster" aria-labelledby="roster-title" hidden>
-              <h3 id="roster-title">Students</h3>
-              <form id="add-student" method="post" class="login-field">
-                <label for="student-email">Registered student’s email</label>
-                <div class="account-row">
-                  <input type="email" id="student-email" maxlength="254" inputmode="email" spellcheck="false" autocapitalize="none" autocomplete="off" required>
-                  <button class="account-action" type="submit">Add student</button>
-                </div>
-              </form>
-              <ul class="class-list" id="class-members"></ul>
-            </section>
-          </div>
-          <details class="account-info">
-            <summary>Account reference</summary>
-            <span id="account-reference"></span>
-          </details>
         </section>
         <a class="login-continue" href="courses/gcse-computer-science/index.html">Continue without signing in</a>
       </div>
     </section>
+    <section id="teacher-panel" class="teacher" aria-labelledby="admin-title" hidden>
+      <aside class="teacher-nav">
+        <a class="teacher-brand" href="index.html" aria-label="CSRevision home"><img src="assets/csrevision-logo.png" width="545" height="325" alt="CSR — csrevision"></a>
+        <nav aria-label="Teacher navigation">
+          <button data-view="dashboard" aria-current="page"><svg aria-hidden="true"><use href="assets/icons/teacher.svg#dashboard"></use></svg>Dashboard</button>
+          <button data-view="classes"><svg aria-hidden="true"><use href="assets/icons/teacher.svg#folder"></use></svg>Manage classes</button>
+          <button data-view="students"><svg aria-hidden="true"><use href="assets/icons/teacher.svg#users"></use></svg>Manage students</button>
+        </nav>
+        <div class="teacher-profile">
+          <strong id="teacher-name"></strong>
+          <span id="teacher-email"></span>
+          <button id="teacher-sign-out"><svg aria-hidden="true"><use href="assets/icons/teacher.svg#exit"></use></svg>Sign out</button>
+        </div>
+      </aside>
+      <div class="teacher-content">
+        <div class="teacher-header">
+          <h1 id="admin-title" tabindex="-1">Dashboard</h1>
+          <button id="new-class" class="account-action" type="button"><span aria-hidden="true">+</span> Create class</button>
+          <div id="teacher-menu"></div>
+        </div>
+        <p id="teacher-error" class="login-error" role="alert" tabindex="-1" hidden></p>
+        <p id="teacher-status" class="teacher-status" role="status" tabindex="-1" hidden></p>
+        <section id="classes-view" hidden>
+          <form id="create-class" method="post" class="login-field">
+            <label for="class-name">New class name</label>
+            <div class="account-row">
+              <input id="class-name" required maxlength="80" autocomplete="off">
+              <button type="submit" class="account-action">Create class</button>
+            </div>
+          </form>
+        </section>
+        <section id="dashboard-view" aria-labelledby="cards-heading">
+          <h2 id="cards-heading">My classes</h2>
+          <p id="no-classes" hidden>No classes yet.</p>
+          <div id="class-cards"></div>
+        </section>
+        <section id="students-view" hidden>
+          <div id="register-fields">
+            <div class="login-field">
+              <label for="class-picker">Choose a class</label>
+              <select id="class-picker"></select>
+            </div>
+            <form id="add-student" method="post" class="login-field">
+              <label for="student-email">Registered student’s email</label>
+              <div class="account-row">
+                <input type="email" id="student-email" maxlength="254" inputmode="email" spellcheck="false" autocapitalize="none" autocomplete="off" required>
+                <button class="account-action" type="submit">Add student</button>
+              </div>
+            </form>
+          </div>
+          <p id="no-register" hidden>Create a class before adding students.</p>
+          <div id="roster" hidden>
+            <h2 id="roster-title">Students</h2>
+            <ul class="class-list" id="class-members"></ul>
+            <p id="no-members" hidden>No students have joined this class yet.</p>
+          </div>
+        </section>
+      </div>
+    </section>
+    <template id="class-template">
+      <article class="class-card">
+        <h3></h3>
+        <p class="student-count"><svg aria-hidden="true"><use href="assets/icons/teacher.svg#users"></use></svg><span></span></p>
+        <div class="class-code">
+          <div><strong>Class code</strong><span class="code-value" dir="ltr"></span></div>
+          <button type="button" class="copy-code" title="Copy class code"><svg aria-hidden="true"><use href="assets/icons/teacher.svg#copy"></use></svg></button>
+        </div>
+        <div class="card-actions">
+          <button class="view-students" type="button">View students <svg aria-hidden="true"><use href="assets/icons/teacher.svg#arrow"></use></svg></button>
+          <details class="replace-code" hidden>
+            <summary>Replace class code</summary>
+            <p>The old code will stop working. Students already in this class will stay in it.</p>
+            <button type="button" class="account-action">Generate new code</button>
+          </details>
+        </div>
+      </article>
+    </template>
   </main>
   <footer class="login-footer"><p>© 2026 CSRevision</p></footer>
 </body>
