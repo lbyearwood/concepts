@@ -49,6 +49,13 @@ without sending an invitation. Repeating the action keeps one membership. The
 teacher can see only the registers for their classes. A student can see only
 their own classes and can enter a code at registration or later.
 
+In **Manage classes**, **Edit name** keeps the same class, code and register.
+**Delete class** requires entering the current name exactly, including capitals
+and spaces. The server checks the active class ID, owner and current name in
+the write itself. Deletion removes the class, code and its memberships. Student
+accounts and other classes are unaffected. Use disposable local classes when
+checking this action.
+
 Only the owner receives codes from `POST /classes/cards`. Joining still uses
 the original code hash. Migration 0002 adds a nullable encrypted copy for
 display. AES-GCM binds each copy to its class and owner using a fresh nonce.

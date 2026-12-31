@@ -172,14 +172,59 @@ test('class code display needs the matching class, owner and configured key', as
   assert.equal((await call('/classes/cards', {}, owner)).status, 503);
 });
 
+test('renaming preserves the class ID, current code and register, including the student view', async t => {
+  const { call, teacher } = fixture(t);
+  const owner = await teacher();
+  const group = (await call('/classes', { name: '10A Computing' }, owner)).body;
+  const student = await call('/register', { ...post, code: group.code });
+  const rename = name => call('/classes/rename', { classId: group.id, currentName: group.name, name }, owner);
+  for (const invalid of ['', '   ', null, 'A'.repeat(81)]) assert.equal((await rename(invalid)).status, 400);
+  const updated = await rename('  Year 10   Computing  ');
+  assert.equal(updated.status, 200);
+  const info = { id: group.id, name: 'Year 10 Computing' };
+  assert.deepEqual(updated.body, info);
+  assert.equal((await rename('Stale update')).status, 409);
+  assert.deepEqual((await call('/classes/cards', {}, owner)).body.classes,
+    [{ ...info, code: group.code, studentCount: 1 }]);
+  assert.deepEqual((await call('/session', null, student.cookie)).body.account.classes, [info]);
+  const joined = await call('/register', { ...post, email: 'second@example.test', code: group.code });
+  assert.deepEqual(joined.body.account.classes, [info]);
+});
+
+test('delete requires a typed exact current name and only removes the specified class and its memberships', async t => {
+  const { call, teacher, sql } = fixture(t);
+  const owner = await teacher();
+  const group = (await call('/classes', { name: 'Computing' }, owner)).body;
+  const name = 'Year 10 Computing';
+  const other = (await call('/classes', { name }, owner)).body;
+  const student = (await call('/register', { ...post, code: group.code })).cookie;
+  await call('/classes/join', { code: other.code }, student);
+  const classId = group.id;
+  await call('/classes/rename', { classId, currentName: group.name, name }, owner);
+  const remove = confirmName => call('/classes/delete', { classId, confirmName }, owner);
+  for (const invalid of [undefined, null, '', false, [name], group.name, 'year 10 computing', name + ' ', 'Year  10 Computing']) {
+    assert.equal((await remove(invalid)).status, 409);
+  }
+  assert.equal((await call('/classes/members', { classId }, owner)).body.members.length, 1);
+  assert.deepEqual((await remove(name)).body, { id: classId });
+  assert.equal((await remove(name)).status, 404);
+  assert.equal((await call('/classes/join', { code: group.code }, student)).status, 404);
+  assert.equal((await call('/classes/members', { classId }, owner)).status, 404);
+  assert.deepEqual((await call('/classes/cards', {}, owner)).body.classes, [{ ...other, studentCount: 1 }]);
+  assert.deepEqual((await call('/session', null, student)).body.account.classes, [{ id: other.id, name }]);
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM memberships').get().n, 1);
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM users').get().n, 2);
+});
+
 test('student and other teacher cannot list, edit or rotate a class they do not own', async t => {
   const { call, teacher } = fixture(t);
   const owner = await teacher();
   const other = await teacher('other@example.test');
   const student = (await call('/register', post)).cookie;
   const group = (await call('/classes', { name: 'Robotics' }, owner)).body;
-  const data = { classId: group.id, email: post.email, teacher: true };
-  for (const route of ['/classes/members', '/classes/code', '/classes/add']) {
+  const data = { classId: group.id, email: post.email, teacher: true,
+    name: 'New title', currentName: group.name, confirmName: group.name };
+  for (const route of ['/classes/members', '/classes/code', '/classes/add', '/classes/rename', '/classes/delete']) {
     assert.equal((await call(route, data)).status, 401);
     assert.equal((await call(route, data, student)).status, 403);
     const denied = await call(route, data, other);
@@ -227,6 +272,8 @@ test('expired sessions, inactive classes, unknown origins and malformed requests
   sql.exec('UPDATE classes SET active=0');
   assert.equal((await call('/classes/join', { code: group.code }, student)).status, 404);
   assert.equal((await call('/classes/add', { classId: group.id, email: post.email }, owner)).status, 404);
+  assert.equal((await call('/classes/rename', { classId: group.id, currentName: group.name, name: 'New title' }, owner)).status, 404);
+  assert.equal((await call('/classes/delete', { classId: group.id, confirmName: group.name }, owner)).status, 404);
   sql.exec('UPDATE sessions SET expires_at=unixepoch()');
   assert.deepEqual((await call('/session', null, student)).body, { account: null });
   assert.equal((await call('/classes', { name: 'New' }, owner)).status, 401);

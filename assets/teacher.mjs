@@ -14,8 +14,81 @@ const formatCode = code => code.match(/.{1,4}/g).join('-');
 export function teacherDashboard({ run, feedback, logout }) {
   let view = 'dashboard';
   let groups = [];
+  const dialog = get('class-dialog');
+  const input = get('class-change-name');
+  const confirm = dialog.querySelector('[type="submit"]');
+  const cancel = dialog.querySelector('.cancel-change');
+  let selectedClass = null;
+  let deleting = false;
+
+  function closeChange() {
+    dialog.close();
+    selectedClass = null;
+    input.value = '';
+    get('class-change-label').replaceChildren();
+    get('class-change-error').hidden = true;
+  }
+
+  function canConfirm() {
+    if (!selectedClass) return false;
+    if (deleting) return input.value === selectedClass.name;
+    const name = input.value.trim().replace(/\s+/gu, ' ');
+    return name !== selectedClass.name && /[\p{L}\p{N}]/u.test(name);
+  }
+
+  function openChange(group, remove) {
+    feedback();
+    selectedClass = group;
+    deleting = remove;
+    dialog.classList.toggle('deleting', remove);
+    get('class-dialog-title').textContent = remove ? 'Delete class?' : 'Edit class name';
+    get('delete-warning').hidden = !remove;
+    const label = get('class-change-label');
+    if (remove) {
+      const name = document.createElement('strong');
+      name.textContent = group.name;
+      label.replaceChildren('Type ', name, ' exactly to confirm.');
+    } else {
+      label.textContent = 'Class name';
+    }
+    input.value = remove ? '' : group.name;
+    confirm.textContent = remove ? 'Delete class' : 'Save name';
+    confirm.disabled = true;
+    dialog.showModal();
+    if (!remove) input.select();
+  }
+
+  input.addEventListener('input', () => { confirm.disabled = !canConfirm(); });
+  cancel.addEventListener('click', closeChange);
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (!cancel.disabled) closeChange();
+  });
+  get('class-change').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!canConfirm() || confirm.disabled) return;
+    const group = selectedClass;
+    await run(async () => {
+      const classId = group.id;
+      let message;
+      if (deleting) {
+        await api('/classes/delete', { classId, confirmName: input.value });
+        groups = groups.filter(item => item.id !== classId);
+        message = group.name + ' deleted.';
+      } else {
+        const result = await api('/classes/rename', { classId, currentName: group.name, name: input.value });
+        group.name = result.name;
+        message = 'Class renamed to ' + group.name + '.';
+      }
+      closeChange();
+      draw();
+      feedback(message);
+    });
+    confirm.disabled = !canConfirm();
+  });
 
   function reset() {
+    closeChange();
     root.hidden = true;
     document.body.classList.remove('show-teacher');
     get('teacher-name').textContent = get('teacher-email').textContent = '';
@@ -72,6 +145,14 @@ export function teacherDashboard({ run, feedback, logout }) {
     students.hidden = view === 'classes';
     students.setAttribute('aria-label', 'View students in ' + group.name);
     students.addEventListener('click', () => navigate('students', group.id));
+    const tools = card.querySelector('.class-tools');
+    tools.hidden = view !== 'classes';
+    const rename = tools.querySelector('.rename-class');
+    rename.setAttribute('aria-label', 'Edit name of ' + group.name);
+    rename.addEventListener('click', () => openChange(group, false));
+    const remove = tools.querySelector('.delete-class');
+    remove.setAttribute('aria-label', 'Delete class ' + group.name);
+    remove.addEventListener('click', () => openChange(group, true));
     const replace = card.querySelector('.replace-code');
     replace.hidden = view !== 'classes';
     replace.querySelector('summary').setAttribute('aria-label', 'Replace class code for ' + group.name);

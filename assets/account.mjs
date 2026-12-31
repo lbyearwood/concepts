@@ -1,7 +1,7 @@
 import { api, loginKey } from './account-api.mjs?v=1';
 
 import { accountMenu } from './account-menu.mjs?v=1';
-import { teacherDashboard } from './teacher.mjs?v=1';
+import { teacherDashboard } from './teacher.mjs?v=2';
 
 const get = id => document.getElementById(id);
 const form = get('login-form');
@@ -33,6 +33,7 @@ const messages = {
   invalid_code: 'We couldn’t find that class. Check the code with your teacher and try again.',
   no_student: 'No registered student was found with that email address.',
   invalid_class_name: 'Enter a class name.',
+  class_name_changed: 'The class name has changed. Cancel and reopen Manage classes to check the current name.',
   no_class: 'This class is no longer available.',
   forbidden: 'This action isn’t available for your account.',
   slow_down: 'Too many attempts. Wait a minute and try again.',
@@ -40,7 +41,7 @@ const messages = {
 };
 
 function feedback(text, failed = false) {
-  const error = get(teacher.hidden ? 'login-error' : 'teacher-error');
+  const error = get('class-dialog').open ? get('class-change-error') : get(teacher.hidden ? 'login-error' : 'teacher-error');
   const notice = get(teacher.hidden ? 'account-notice' : 'teacher-status');
   error.hidden = notice.hidden = true;
   if (!text) return;

@@ -4,7 +4,8 @@ const site = 'https://csrevision.org.uk';
 const methods = new Map([
   ['/health', 'GET'], ['/session', 'GET'], ['/login', 'POST'], ['/register', 'POST'],
   ['/logout', 'POST'], ['/classes/join', 'POST'], ['/classes', 'POST'],
-  ['/classes/cards', 'POST'], ['/classes/code', 'POST'], ['/classes/add', 'POST'], ['/classes/members', 'POST']
+  ['/classes/cards', 'POST'], ['/classes/code', 'POST'], ['/classes/add', 'POST'], ['/classes/members', 'POST'],
+  ['/classes/rename', 'POST'], ['/classes/delete', 'POST']
 ]);
 
 async function readJson(request) {

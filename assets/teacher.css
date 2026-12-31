@@ -50,6 +50,28 @@
 .class-card .view-students,.replace-code summary { padding:9px 5px; font:var(--ui-bold); color:var(--blue); cursor:pointer; }
 .class-card .view-students { width:100%; gap:8px; }
 .class-card .view-students svg { width:23px; }
+.class-tools { display:flex; justify-content:space-between; gap:4px; padding-block:3px 6px; border-bottom:1px solid #ccd0de; }
+.class-tools button { display:flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:6px 4px; background:white; border:0; color:var(--blue); font:700 16px/1.2 Arial,sans-serif; }
+.class-tools svg { width:20px; height:20px; }
+.class-tools button:hover { background:#fff6be; }
+.class-tools .delete-class { color:#b00040; }
+.class-tools .delete-class:hover { background:#ffe7ef; }
+#class-dialog { --accent:var(--blue); width:min(460px,calc(100% - 28px)); max-width:none; margin:auto; padding:clamp(18px,4vw,28px); border:2px solid var(--ink); border-top:8px solid var(--accent); background:white; color:var(--ink); overflow-wrap:anywhere; }
+#class-dialog.deleting { --accent:#be0043; }
+#class-dialog::backdrop { background:rgb(16 15 37 / 52%); }
+.show-teacher:has(#class-dialog[open]) { overflow:hidden; }
+#class-dialog h2 { margin:0 0 18px; font-size:clamp(25px,5vw,32px); line-height:1.1; letter-spacing:-.025em; }
+#delete-warning { margin:0 0 18px; line-height:1.45; }
+#class-dialog label { margin-bottom:10px; }
+#class-dialog.deleting label { font-weight:400; }
+#class-dialog strong { color:var(--accent); font-weight:800; }
+.dialog-actions { display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; margin-top:22px; }
+.dialog-actions button { padding:9px 13px; min-height:46px; font-size:16px; }
+.cancel-change { font-weight:700; color:var(--ink); background:white; border:2px solid var(--ink); }
+.cancel-change:hover { background:#f0f0fa; }
+.deleting .account-action { background:var(--accent); color:white; }
+.deleting .account-action:hover { background:#980033; }
+#class-dialog .account-action:disabled { background:#eeeff4; color:#666778; border-color:#bfc1ce; cursor:not-allowed; }
 .replace-code summary { min-height:44px; font-size:17px; }
 .replace-code summary:hover { background:#fff6be; }
 .replace-code p { margin:7px 4px 12px; }
@@ -99,4 +121,12 @@
 @media(max-width:350px) {
   .teacher-content { padding-inline:12px; }
   .code-value { font-size:17px; }
+  .class-tools button { font-size:15px; gap:4px; }
+  .dialog-actions button { font-size:15px; padding-inline:10px; }
+}
+@media(max-height:430px) {
+  #class-dialog { width:min(580px,calc(100% - 28px)); padding:14px 20px; max-height:calc(100dvh - 16px); }
+  #class-dialog h2 { margin-bottom:10px; font-size:25px; }
+  #delete-warning { margin-bottom:10px; }
+  .dialog-actions { margin-top:14px; }
 }

@@ -171,6 +171,26 @@ export async function teacherAction(db, user, path, data, codeSecret) {
   const group = await db.prepare('SELECT id, name FROM classes WHERE id = ? AND owner_id = ? AND active = 1')
     .bind(typeof data.classId === 'string' ? data.classId : '', user.id).first();
   if (!group) throw new Problem(404, 'no_class');
+  if (path === '/classes/rename') {
+    const name = cleanName(data.name);
+    if (!name) throw new Problem(400, 'invalid_class_name');
+    if (data.currentName !== group.name) throw new Problem(409, 'class_name_changed');
+    const renamed = await db.prepare(
+      'UPDATE classes SET name = ? WHERE id = ? AND owner_id = ? AND active = 1 AND name = ? RETURNING id, name'
+    ).bind(name, group.id, user.id, group.name).first();
+    if (!renamed) throw new Problem(409, 'class_name_changed');
+    return renamed;
+  }
+  if (path === '/classes/delete') {
+    // Require the exact typed name at the point of deletion, even if another tab just renamed the class.
+    if (data.confirmName !== group.name) throw new Problem(409, 'class_name_changed');
+    const deleted = await db.prepare(
+      'DELETE FROM classes WHERE id = ? AND owner_id = ? AND active = 1 AND name = ? RETURNING id'
+    ).bind(group.id, user.id, data.confirmName).first();
+    if (!deleted) throw new Problem(409, 'class_name_changed');
+    // The membership foreign key removes only this register. Student accounts are independent.
+    return deleted;
+  }
   if (path === '/classes/code') {
     const code = newCode();
     const box = await sealCode(await openClassKey(codeSecret), { id: group.id, owner_id: user.id }, code);
