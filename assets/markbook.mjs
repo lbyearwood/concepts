@@ -1,7 +1,7 @@
 import { pageAccount } from './account-menu.mjs?v=5';
 import { onSessionChange } from './account-session.mjs?v=1';
 import { api } from './account-api.mjs?v=3';
-import { activities, makeRow, average, result, percent, band, COUNT, AVG } from './markbook-results.mjs?v=1';
+import { activities, makeRow, average, result, percent, band, COUNT, AVG } from './markbook-results.mjs?v=3';
 
 const kindNames = ['Quiz', 'Test', 'Crossword', 'Mix and Match', 'Shoot the answer'];
 const icons = [
@@ -36,11 +36,12 @@ const labels = [
   'Societal implications'
 ];
 const SLIDES = 5;
-const order = [SLIDES, 0, 1, 2, 3, 4, COUNT, AVG];
-kindNames.push('Slides', 'Activities scored', 'Topic average');
-tones.push('#ffe929', '#e0e4f4', '#373265');
+const order = [SLIDES, 0, 1, 2, 3, 4, 6, COUNT, AVG];
+kindNames.push('Slides', 'Wordsearch', 'Activities scored', 'Topic average');
+tones.push('#ffe929', '#75dcff', '#e0e4f4', '#373265');
 icons.push(
   slidesIcon,
+  '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="24" height="24" rx="1"/><path d="M8 8h2m4 0h2m4 0h2M8 14h2m-2 6h2"/><circle cx="19" cy="19" r="6"/><path d="m23.5 23.5 6 6"/></svg>',
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l2 2 4-4M3 16l2 2 4-4M13 6h8M13 16h8"/></svg>',
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V14M11 20V9M18 20V4" stroke-width="3"/></svg>'
 );
@@ -317,7 +318,7 @@ function phoneSize(w) {
     '--row',
     Math.max(
       innerHeight <= 650 ? 28 : 40,
-      Math.min(82, Math.floor((pane.clientHeight - $('headers').offsetHeight - 1) / 8))
+      Math.min(82, Math.floor((pane.clientHeight - $('headers').offsetHeight - 1) / order.length))
     ) + 'px'
   );
 }
@@ -511,7 +512,7 @@ function heading(u) {
     );
   return (
     mainTitle +
-    '<th scope="colgroup" class="lesson" colspan="6">' +
+    '<th scope="colgroup" class="lesson" colspan="' + COUNT + '">' +
     lessonNav(u) +
     '</th><th class="overview" colspan="2">' +
     collapse +
@@ -549,7 +550,7 @@ function build() {
   $('students').textContent = roster.length + (roster.length === 1 ? ' student' : ' students');
   $('info').textContent = detail()
     ? 'Each completed activity counts equally towards the topic average.'
-    : 'Select a topic heading to see all six activity scores.';
+    : 'Select a topic heading to see all activity scores.';
   if (transposed) return phoneBuild(u, roster);
   $('widths').innerHTML = '<col><col>' + columns.map(() => '<col>').join('');
   $('headers').innerHTML =
@@ -649,10 +650,10 @@ function size(measured) {
   const available = w - left;
   let widths;
   if (detail()) {
-    const minima = mini ? [67, 53, 52, 72, 62, 69, 65, 68] : [80, 63, 63, 89, 93, 94, 82, 80];
+    const minima = [70, 54, 54, 85, 76, 79, 94, 80, 75];
     const base = minima.reduce((a, b) => a + b, 0);
     const extra = Math.max(0, available - base);
-    widths = minima.map((v, i) => v + extra * [0.115, 0.106, 0.105, 0.128, 0.143, 0.151, 0.119, 0.133][i]);
+    widths = minima.map(v => v + extra * v / base);
   } else if (overview()) {
     const visible = Math.min(columns.length, Math.max(1, Math.floor(available / (mini ? 56 : 48))));
     cellWidth = available / visible;

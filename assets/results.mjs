@@ -1,7 +1,7 @@
 import { pageAccount } from './account-menu.mjs?v=5';
 import { onSessionChange } from './account-session.mjs?v=1';
 import { api } from './account-api.mjs?v=3';
-import { activities, AVG, COUNT, topicScores, result, band } from './markbook-results.mjs?v=2';
+import { activities, AVG, COUNT, topicScores, result, band } from './markbook-results.mjs?v=3';
 
 const icons = [
   '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="16" r="3"/><circle cx="6" cy="25" r="3"/><path d="M14 7h14M14 16h5M14 25h14m-6-10 2 2 5-6"/></svg>',
@@ -9,10 +9,11 @@ const icons = [
   '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 4h24v24H4zM4 12h24M4 20h24M12 4v24M20 4v24"/><path d="M4 4h8v8H4zM20 12h8v8h-8zM12 20h8v8h-8z" fill="currentColor"/></svg>',
   '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 9h14v20H4zM14 3h14v20h-6"/><path d="M8 16h6m-3-3v6M19 9h5m-5 4h5m-5 4h5"/></svg>',
   '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="16" cy="16" r="12"/><circle cx="16" cy="16" r="6"/><path d="M16 1v6m0 18v6M1 16h6m18 0h6"/><circle cx="16" cy="16" r="1" fill="currentColor"/></svg>',
-  '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 4h26v18H3zM16 22v6M9 29l7-3 7 3"/><path d="m13 9 8 4-8 4z" fill="currentColor" stroke="none"/></svg>'
+  '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 4h26v18H3zM16 22v6M9 29l7-3 7 3"/><path d="m13 9 8 4-8 4z" fill="currentColor" stroke="none"/></svg>',
+  '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="24" height="24" rx="1"/><path d="M8 8h2m4 0h2m4 0h2M8 14h2m-2 6h2"/><circle cx="19" cy="19" r="6"/><path d="m23.5 23.5 6 6"/></svg>'
 ];
-const order = [5, 0, 1, 2, 3, 4];
-const labels = ['Slides', 'Quiz', 'Test', 'Crossword', 'Mix and Match', 'Shoot the answer'];
+const order = [5, 0, 1, 2, 3, 4, 6];
+const labels = ['Slides', 'Quiz', 'Test', 'Crossword', 'Mix and Match', 'Shoot the answer', 'Wordsearch'];
 const routes = window.CSRRoutes;
 const menu = pageAccount(document.querySelector('.home-account'));
 const chooser = document.querySelector('#unit');

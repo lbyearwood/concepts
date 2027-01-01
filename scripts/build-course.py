@@ -197,10 +197,13 @@ def activity_menu_page(html, games=None):
         ("wordsearch", "Wordsearch", "Read the description and find the keyword.", "sky"),
     ]
     for icon, title, description, colour in activities:
-        live = icon == "slides" or (games and icon in ("crossword", "match", "target"))
+        live = icon == "slides" or (games and icon in ("crossword", "match", "target", "wordsearch"))
         attributes = (f' class="topic-point lesson-launch activity-card activity-{colour}"{source_attr}'
                       ' aria-label="Open lesson slides" aria-haspopup="dialog" aria-controls="lesson-modal"'
                       if live else f' class="activity-card activity-{colour}" disabled')
+        if games and icon == "wordsearch":
+            attributes = (' class="wordsearch-launch activity-card activity-sky" aria-label="Wordsearch"'
+                          ' aria-haspopup="dialog" aria-controls="wordsearch-game"')
         if games and icon == "crossword":
             attributes = (' class="crossword-launch activity-card activity-blue" aria-label="Crossword"'
                           ' aria-haspopup="dialog" aria-controls="crossword-game"')
@@ -252,6 +255,12 @@ def activity_menu_page(html, games=None):
         html = re.sub(r'(assets/match-game\.mjs)\?v=\d+', r'\1?v=2', html)
         if 'id="match-game"' not in html:
             html = html.replace('</body>', '  <dialog id="match-game" aria-labelledby="match-title"></dialog>\n</body>', 1)
+        if 'assets/wordsearch-game.mjs' not in html:
+            html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/wordsearch-game.css?v=1">
+  <script type="module" src="../../assets/wordsearch-game.mjs?v=1"></script>
+</head>''', 1)
+        if 'id="wordsearch-game"' not in html:
+            html = html.replace('</body>', '  <dialog id="wordsearch-game" aria-labelledby="wordsearch-title"></dialog>\n</body>', 1)
         if 'assets/crossword-game.mjs' not in html:
             html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/crossword-game.css?v=3">
   <script type="module" src="../../assets/crossword-game.mjs?v=3"></script>
@@ -430,6 +439,7 @@ def site_files():
         'shoot': ['/' + EXISTING_TOPIC],
         'match': ['/' + EXISTING_TOPIC],
         'crossword': ['/' + EXISTING_TOPIC],
+        'wordsearch': ['/' + EXISTING_TOPIC],
         'keywords': sorted('/' + path for path, html in pages.items() if 'class="keywords-button"' in html),
         'units': [len(unit['topics']) for unit in units],
         'programming': '/' + PROGRAMMING_PROBLEMS,

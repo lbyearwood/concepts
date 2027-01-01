@@ -1119,15 +1119,15 @@ body {
   height: 21px;
   margin-bottom: 4px;
 }
-.topic-mode .label[data-act='7'] {
+.topic-mode .label[data-act='8'] {
   color: white;
 }
-.topic-mode .label[data-act='6'],
-.topic-mode .label[data-act='7'] {
+.topic-mode .label[data-act='7'],
+.topic-mode .label[data-act='8'] {
   text-align: center;
   vertical-align: middle;
 }
-.topic-mode .label[data-act='6'] {
+.topic-mode .label[data-act='7'] {
   border-left: 1px solid #9199b0;
 }
 .topic-mode .topics .student {
@@ -1406,8 +1406,8 @@ tbody td:last-child[aria-selected='true']:before {
 .transposed .label span {
   display: inline;
 }
-.transposed .label[data-act='6'],
-.transposed .label[data-act='7'] {
+.transposed .label[data-act='7'],
+.transposed .label[data-act='8'] {
   text-align: left;
 }
 .transposed .label.current {
@@ -1698,9 +1698,12 @@ body:has(#paint:not(:checked)) .bands {
   --act: #ffe929;
 }
 .label[data-act='6'] {
-  --act: #e0e4f4;
+  --act: #75dcff;
 }
 .label[data-act='7'] {
+  --act: #e0e4f4;
+}
+.label[data-act='8'] {
   --act: #373265;
 }
 [hidden] {

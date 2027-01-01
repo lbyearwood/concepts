@@ -7,6 +7,7 @@ import { catalogue } from '../backend/routes.generated.mjs';
 import { sets } from '../assets/shoot-bank.mjs';
 import { pairs } from '../assets/match-bank.mjs';
 import { clues, grids } from '../assets/crossword-bank.mjs';
+import { entries } from '../assets/wordsearch-bank.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = file => readFile(join(root, file), 'utf8');
@@ -25,7 +26,7 @@ export function shell(html) {
     '<!doctype html>', '<html lang="en-GB"><head>', '<meta charset="UTF-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="robots" content="noindex">', '<title>CSRevision</title>',
-    '<script src="/assets/routes.js?v=4"></script>', ...links,
+    '<script src="/assets/routes.js?v=5"></script>', ...links,
     '<script type="module" src="/assets/revision.mjs?v=2"></script>',
     '</head><body><main style="margin:3rem auto;max-width:36rem;padding:1rem;font:1.125rem/1.5 Arial,sans-serif">',
     '<p role="status">Checking sign-in…</p>',
@@ -40,7 +41,8 @@ export function lesson(path, html) {
     JSON.stringify(data).replaceAll('<', '\\u003c') + '</script>';
   const banks = (catalogue.shoot.includes(path) ? bank('shoot-bank', sets) : '') +
     (catalogue.match.includes(path) ? bank('match-bank', pairs) : '') +
-    (catalogue.crossword.includes(path) ? bank('crossword-bank', { clues, grids }) : '');
+    (catalogue.crossword.includes(path) ? bank('crossword-bank', { clues, grids }) : '') +
+    (catalogue.wordsearch.includes(path) ? bank('wordsearch-bank', entries) : '');
   return html.replace('</body>', () => banks + '</body>');
 }
 
@@ -59,7 +61,7 @@ export async function pack(mode, dest) {
     const names = await readdir(dest);
     if (['assets','courses','concepts','data'].some(n => names.includes(n))) throw new Error('Use a fresh public staging directory');
     for (const entry of await readdir(join(root, 'assets'), { withFileTypes:true })) {
-      if (['shoot-bank.mjs','match-bank.mjs','crossword-bank.mjs'].includes(entry.name)) continue;
+      if (['shoot-bank.mjs','match-bank.mjs','crossword-bank.mjs','wordsearch-bank.mjs'].includes(entry.name)) continue;
       if (entry.isDirectory() && !['homepage','icons','tutorial-sounds'].includes(entry.name)) continue;
       if (!entry.isDirectory() && !/\.(?:css|js|mjs|svg|png)$|^site-revision\.txt$/.test(entry.name)) continue;
       await cp(join(root, 'assets', entry.name), join(dest, 'assets', entry.name), { recursive:true });
@@ -70,6 +72,8 @@ export async function pack(mode, dest) {
       "export const pairs = JSON.parse(document.getElementById('match-bank').textContent);\n");
     await put(dest, 'assets/crossword-bank.mjs',
       "export const { clues, grids } = JSON.parse(document.getElementById('crossword-bank').textContent);\n");
+    await put(dest, 'assets/wordsearch-bank.mjs',
+      "export const entries = JSON.parse(document.getElementById('wordsearch-bank').textContent);\n");
     // Results and markbooks need topic headings, never Slides locations.
     const { units } = JSON.parse(await read('data/gcse-course.json'));
     const titles = units.map(({title,topics}) => ({title,topics:topics.map(({title,file}) => ({title,file}))}));

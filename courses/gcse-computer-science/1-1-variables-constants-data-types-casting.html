@@ -24,6 +24,8 @@
   <link rel="stylesheet" href="../../assets/game-celebration.css?v=1">
   <link rel="stylesheet" href="../../assets/crossword-game.css?v=3">
   <script type="module" src="../../assets/crossword-game.mjs?v=3"></script>
+  <link rel="stylesheet" href="../../assets/wordsearch-game.css?v=1">
+  <script type="module" src="../../assets/wordsearch-game.mjs?v=1"></script>
 </head>
 <body class="has-sidebar theme-colour-block concept-demo course-topic-page">
   <a class="skip-link" href="#main-content">Skip to content</a>
@@ -214,8 +216,8 @@
           <span class="activity-card-title">Shoot the answer</span>
           <span class="activity-card-description">Shoot the bird carrying the correct answer.</span>
         </button>
-        <button class="activity-card activity-sky" disabled type="button">
-          <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="24" height="24" rx="1"/><path d="M8 8h2m4 0h2m4 0h2M8 14h2m-2 6h2"/><circle cx="19" cy="19" r="6" fill="none"/><path d="m23.5 23.5 6 6"/></svg><span class="activity-soon">Coming soon</span></span>
+        <button class="wordsearch-launch activity-card activity-sky" aria-label="Wordsearch" aria-haspopup="dialog" aria-controls="wordsearch-game" type="button">
+          <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="24" height="24" rx="1"/><path d="M8 8h2m4 0h2m4 0h2M8 14h2m-2 6h2"/><circle cx="19" cy="19" r="6" fill="none"/><path d="m23.5 23.5 6 6"/></svg><span class="activity-ready" aria-hidden="true">Open <span>↗</span></span></span>
           <span class="activity-card-title">Wordsearch</span>
           <span class="activity-card-description">Read the description and find the keyword.</span>
         </button>
@@ -248,5 +250,6 @@
   <dialog id="shoot-game" aria-labelledby="shoot-title"></dialog>
   <dialog id="match-game" aria-labelledby="match-title"></dialog>
   <dialog id="crossword-game" aria-labelledby="crossword-title"></dialog>
+  <dialog id="wordsearch-game" aria-labelledby="wordsearch-title"></dialog>
 </body>
 </html>

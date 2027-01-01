@@ -25,6 +25,7 @@ function fixture(t, beforeVerification) {
   sql.exec(readFileSync(new URL('../backend/migrations/0006_signin.sql', import.meta.url), 'utf8'));
   beforeVerification?.(sql);
   sql.exec(readFileSync(new URL('../backend/migrations/0007_student_verification.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../backend/migrations/0008_wordsearch.sql', import.meta.url), 'utf8'));
   const sent = [];
   const pending = [];
   const ctx = { waitUntil: job => pending.push(job) };
@@ -1271,4 +1272,56 @@ test('Crossword saves checked grids and intentional partial results for the enro
   const expected = [{topic:'1.1',activity:'crossword',score:0,total:8}];
   assert.deepEqual(await results(),expected);
   assert.deepEqual((await call('/classes/markbook',{classId:group.id,unit:1},owner)).body.students[0].results,expected);
+});
+
+test('Wordsearch submissions use the current pupil and replace only that activity in both views', async t => {
+  const {call,teacher} = fixture(t);
+  const owner = await teacher();
+  const group = (await call('/classes',{name:'1.1 class'},owner)).body;
+  const player = await call('/register',post);
+  const visit = (await call('/session',null,player.cookie)).headers.get('X-CSR-Visit');
+  const {newWordsearch} = await import('../assets/wordsearch-round.mjs');
+  const {seed,words} = newWordsearch();
+  const paths = words.map(w=>[w.start,w.end]);
+  const send = (body,cookie=player.cookie) => call('/activities/wordsearch/complete',body,cookie);
+  const get = async () => (await call('/students/results',null,player.cookie)).body.results;
+  const data = {visit,answers:{seed,paths}};
+  assert.equal((await send(data,'')).status,401);
+  assert.equal((await send(data)).body.saved,false);
+  await call('/classes/join',{code:group.code},player.cookie);
+  assert.equal((await send({...data,visit:'expired'})).status,401);
+  assert.equal((await send({...data,score:8})).status,400);
+  assert.equal((await send({visit,answers:{seed,paths:[paths[0],paths[0]]}})).status,400);
+  assert.deepEqual(await get(),[]);
+  assert.deepEqual((await send(data)).body,{saved:true,score:8,total:8});
+  assert.deepEqual(await get(),[{topic:'1.1',activity:'wordsearch',score:8,total:8}]);
+  const {puzzle,crosswordAnswers} = await import('../assets/crossword-round.mjs');
+  const g = puzzle(0);
+  g.letters = g.cells.map(c=>c.letter);
+  await call('/activities/crossword/complete',{visit,answers:crosswordAnswers(g)},player.cookie);
+  assert.deepEqual((await send({visit,answers:{seed,paths:paths.slice(0,3)}})).body,{saved:true,score:3,total:8});
+  const expected = [{topic:'1.1',activity:'crossword',score:8,total:8},{topic:'1.1',activity:'wordsearch',score:3,total:8}];
+  const ordered = results => results.sort((a,b)=>a.activity.localeCompare(b.activity));
+  assert.deepEqual(ordered(await get()),expected);
+  assert.deepEqual(ordered((await call('/classes/markbook',{classId:group.id,unit:1},owner)).body.students[0].results),expected);
+});
+
+test('Wordsearch migration retains prior marks, constraints and membership deletion behaviour', t => {
+  const sql = new DatabaseSync(':memory:');
+  t.after(()=>sql.close());
+  sql.exec("PRAGMA foreign_keys=ON; CREATE TABLE memberships(user_id TEXT, class_id TEXT, PRIMARY KEY(user_id,class_id)); INSERT INTO memberships VALUES ('p','c');");
+  sql.exec(readFileSync(new URL('../backend/migrations/0004_markbook.sql', import.meta.url),'utf8'));
+  const insert = activity => sql.prepare("INSERT INTO activity_results VALUES('p','c','1.1',?,3,8,123)").run(activity);
+  for(const name of ['slides','test','quiz','mix-match','crossword','shoot']) insert(name);
+  const all = () => sql.prepare('SELECT * FROM activity_results ORDER BY activity').all();
+  const before = all();
+  sql.exec(readFileSync(new URL('../backend/migrations/0008_wordsearch.sql', import.meta.url),'utf8'));
+  assert.deepEqual(all(),before);
+  insert('wordsearch');
+  assert.equal(all().length,7);
+  assert.throws(()=>insert('unknown'));
+  assert.throws(()=>insert('wordsearch'));
+  assert.throws(()=>sql.exec('UPDATE activity_results SET score=9'));
+  sql.exec('DELETE FROM memberships');
+  assert.deepEqual(all(),[]);
 });

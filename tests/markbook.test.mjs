@@ -16,19 +16,19 @@ import {
 const read = (file) => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const row = (results) => makeRow({ firstName: 'A', surname: 'B', results }, ['1.1 Example']).topics[0];
 
-test('all course topics have independent columns and each supports all six activities', () => {
+test('all course topics have independent columns and each supports all seven activities', () => {
   const { units } = JSON.parse(read('data/gcse-course.json'));
   assert.equal(units.length, 8);
   const titles = units.flatMap((u) => u.topics.map((t) => t.title));
   const codes = titles.map((title) => title.split(' ')[0]);
   assert.equal(new Set(codes).size, 60);
-  assert.equal(COUNT, 6);
+  assert.equal(COUNT, 7);
   const results = codes.flatMap((topic, i) =>
     activities.map((activity, j) => ({ topic, activity, score: i + j, total: 100 }))
   );
   const { topics } = makeRow({ firstName: 'A', surname: 'B', results }, titles);
   for (const [i, a] of topics.entries()) {
-    assert.equal(result(a, COUNT).txt, '6/6');
+    assert.equal(result(a, COUNT).txt, '7/7');
     for (const [j] of activities.entries()) assert.equal(result(a, j).txt, i + j + '%');
   }
 });
@@ -37,12 +37,12 @@ test('a real zero counts, an unattempted activity does not and maximum marks do 
   const none = row([]);
   assert.equal(result(none, AVG).txt, '—');
   assert.equal(result(none, 0).blank, true);
-  assert.equal(result(none, COUNT).txt, '0/6');
+  assert.equal(result(none, COUNT).txt, '0/7');
   const part = row([
     { topic: '1.1', activity: 'quiz', score: 0, total: 20 },
     { topic: '1.1', activity: 'slides', score: 1, total: 3 }
   ]);
-  assert.equal(result(part, COUNT).txt, '2/6');
+  assert.equal(result(part, COUNT).txt, '2/7');
   assert.equal(result(part, 0).txt, '0%');
   assert.equal(result(part, 5).raw, '1/3 · 33%');
   assert.equal(result(part, AVG).txt, '17%');
@@ -95,7 +95,7 @@ test('the personal results page and markbook share topic scores without packagin
   );
   assert.deepEqual(
     personal.map((topic) => result(topic, COUNT).txt),
-    ['1/6', '0/6', '2/6']
+    ['1/7', '0/7', '2/7']
   );
   const html = read('results.html');
   const js = read('assets/results.mjs');

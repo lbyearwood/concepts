@@ -1,5 +1,5 @@
 // The order here matches the activity icons and colours in the markbook.
-export const activities = ['quiz', 'test', 'crossword', 'mix-match', 'shoot', 'slides'];
+export const activities = ['quiz', 'test', 'crossword', 'mix-match', 'shoot', 'slides', 'wordsearch'];
 export const COUNT = activities.length;
 export const AVG = COUNT + 1;
 export const roundedPercent = (ratio) => Math.round(ratio * 100 + 1e-8);

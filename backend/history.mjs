@@ -15,7 +15,7 @@ const failureCodes = new Set([
 ]);
 const features = new Set([
   'page', 'script', 'style', 'image', 'slides', 'tutorial', 'course', 'clipboard', 'account',
-  '/activities/shoot/complete', '/activities/mix-match/complete', '/activities/crossword/complete', '/history/list', '/session', '/logout', '/login', '/login/salt', '/register', '/email/request', '/email/verify', '/password/forgot', '/password/reset', '/classes', '/classes/join',
+  '/activities/shoot/complete', '/activities/mix-match/complete', '/activities/crossword/complete', '/activities/wordsearch/complete', '/history/list', '/session', '/logout', '/login', '/login/salt', '/register', '/email/request', '/email/verify', '/password/forgot', '/password/reset', '/classes', '/classes/join',
   '/classes/cards', '/classes/code', '/classes/add', '/classes/members', '/classes/markbook',
   '/classes/rename', '/classes/delete', '/students/save', '/students/delete', '/students/results'
 ]);
@@ -41,6 +41,7 @@ export function allowedRoute(value) {
     if (name === 'shoot-the-answer') return catalogue.shoot.includes(pathname);
     if (name === 'mix-match') return catalogue.match.includes(pathname);
     if (name === 'crossword') return catalogue.crossword.includes(pathname);
+    if (name === 'wordsearch') return catalogue.wordsearch.includes(pathname);
     if (name === 'keywords') return catalogue.keywords.includes(pathname);
     return screens[pathname]?.includes(name) === true;
   }
@@ -52,7 +53,7 @@ export function allowedRoute(value) {
     return only('unit', 'topic', 'activity') && ordinal('unit', catalogue.units.length) &&
       (!params.has('topic') || ordinal('topic', catalogue.units[Number(field('unit')) - 1])) &&
       (!params.has('activity') || (pathname === '/markbook.html' && !params.has('topic') &&
-        ['slides', 'quiz', 'test', 'crossword', 'mix-match', 'shoot'].includes(field('activity'))));
+        ['slides', 'quiz', 'test', 'crossword', 'mix-match', 'shoot', 'wordsearch'].includes(field('activity'))));
   }
   if (pathname !== catalogue.programming || !only('level', 'category', 'problem', 'view', 'step', 'line', 'check')) return false;
   const level = field('level'), category = field('category');

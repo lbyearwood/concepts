@@ -1,4 +1,5 @@
 import { catalogue } from './routes.generated.mjs';
+import { gradeWordsearch, WORDSEARCH_TOPIC } from '../assets/wordsearch-round.mjs';
 import { gradeCrossword, CROSSWORD_TOPIC } from '../assets/crossword-round.mjs';
 import { gradeMatch, MATCH_TOPIC } from '../assets/match-round.mjs';
 import { gradeRound, TOPIC } from '../assets/shoot-1-1.mjs';
@@ -14,6 +15,7 @@ const challenges = new Map([['/login', 'login'], ['/register', 'register'], ['/p
 const games = new Map([
   ['/activities/shoot/complete', { activity:'shoot', topic:TOPIC, grade:gradeRound }],
   ['/activities/mix-match/complete', { activity:'mix-match', topic:MATCH_TOPIC, grade:gradeMatch }],
+  ['/activities/wordsearch/complete', { activity:'wordsearch', topic:WORDSEARCH_TOPIC, grade:gradeWordsearch }],
   ['/activities/crossword/complete', { activity:'crossword', topic:CROSSWORD_TOPIC, grade:gradeCrossword }]
 ]);
 const methods = new Map([

@@ -171,7 +171,7 @@ a class code while migrating or reading cards.
 ## Teacher markbook
 
 Open Markbook from the teacher dashboard. The sheet starts with one column
-per topic in a GCSE unit. Choose a heading for all six scores, or choose
+per topic in a GCSE unit. Choose a heading for all seven scores, or choose
 an activity to compare it across topics. Use the arrow keys to change the
 selected cell and Enter to inspect a topic.
 
@@ -228,6 +228,18 @@ The Worker checks the visit and grid and awards one mark per correct word
 out of eight. Blank, incomplete and incorrect words score zero. For a
 student in a class, only the result is stored and the latest submitted mark
 replaces the previous one. Close alone leaves the previous mark in place.
+
+Wordsearch on 1.1 draws eight definitions from its own bank. Students drag
+across a word or select both ends in either order. Keyboard users can move
+with the arrow keys and select each end with Enter or Space. Finding all
+eight words submits the score automatically. **Save and submit** finishes
+a partial attempt. Closing an unfinished grid keeps the previous score.
+
+The Worker reconstructs the grid from its seed and checks the selected
+paths at `/activities/wordsearch/complete`. Each distinct word scores one
+point. Migration 0008 adds the Wordsearch result key and copies existing
+scores and timestamps unchanged. My results and the markbook use the
+latest submitted score.
 
 In each game a perfect score triggers confetti and a short crowd cheer.
 Mute covers the audio and reduced motion suppresses the confetti.
@@ -339,7 +351,7 @@ and preview URLs disabled. No changes to the main or www records are needed.
 
 Keep `TURNSTILE_SECRET` encrypted in the Worker, matched to the public widget
 in `assets/challenge.mjs` for `csrevision.org.uk`. The `EMAIL` binding is restricted
-to the configured sender. Apply migrations through 0007 before deploying the Worker.
+to the configured sender. Apply migrations through 0008 before deploying the Worker.
 Confirm its five-minute cleanup schedule. Verify `GET /health`, the
 unauthenticated session and rejection of unauthenticated changes, including
 `/students/save` and `/students/delete`, over HTTPS. Publish the matching client by the
