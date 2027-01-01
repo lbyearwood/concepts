@@ -10,11 +10,13 @@
     <meta name="robots" content="noindex" />
     <meta name="referrer" content="no-referrer" />
     <title>My results | CSRevision</title>
-    <link rel="stylesheet" href="assets/results.css?v=1" />
+    <link rel="stylesheet" href="assets/results.css?v=2" />
     <link rel="modulepreload" href="assets/account-api.mjs?v=2" />
     <link rel="modulepreload" href="assets/account-session.mjs?v=1" />
     <link rel="modulepreload" href="assets/markbook-results.mjs?v=2" />
-    <script type="module" src="assets/results.mjs?v=1"></script>
+    <link rel="stylesheet" href="assets/account-menu.css?v=1" />
+    <link rel="modulepreload" href="assets/account-menu.mjs?v=4" />
+    <script type="module" src="assets/results.mjs?v=2"></script>
   </head>
   <body>
     <div class="app pending">
@@ -34,6 +36,7 @@
           <select aria-label="Unit" id="unit" autocomplete="off"></select>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7" /></svg>
         </label>
+        <a class="home-account" href="login.html" aria-label="Sign in" title="Sign in"><img src="assets/icons/person-circle.svg" width="34" height="34" alt=""></a>
       </header>
       <main aria-label="My topic results">
         <div id="status" role="status">

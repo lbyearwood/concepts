@@ -270,6 +270,27 @@ def course_overview(units):
 '''
 
 
+def add_revision_account(html, path):
+    """Keep the account control outside the scrolling sidebar and fitted canvas."""
+    login = relative("login.html", path)
+    assets = relative("assets", path)
+    control = (
+        f'  <div class="revision-account"><a class="home-account" href="{login}" '
+        f'aria-label="Sign in" title="Sign in"><img src="{assets}/icons/person-circle.svg" '
+        'width="34" height="34" alt=""></a></div>'
+    )
+    if 'class="revision-account"' in html:
+        html = re.sub(r'  <div class="revision-account">.*?</div>', lambda _: control, html, count=1)
+    else:
+        html = html.replace('  <aside class="site-sidebar"', control + '\n  <aside class="site-sidebar"', 1)
+    if 'account-menu.css' not in html:
+        html = html.replace('</head>', (
+            f'  <link rel="stylesheet" href="{assets}/account-menu.css?v=1">\n'
+            f'  <script type="module" src="{assets}/home-account.mjs?v=4"></script>\n</head>'
+        ), 1)
+    return html
+
+
 def outputs():
     catalogue = json.loads(CATALOGUE.read_text(encoding="utf-8"))
     units = catalogue["units"]
@@ -336,7 +357,7 @@ def outputs():
             script = f'  <script src="{relative("assets/site-navigation.js", path)}?v=1" defer></script>\n'
             html = html.replace('</head>', script + '</head>', 1)
         html = re.sub(r'course-topic\.css\?v=\d+', "course-topic.css?v=7", html)
-        pages[path] = html
+        pages[path] = add_revision_account(html, path)
     return pages
 
 

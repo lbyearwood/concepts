@@ -1,0 +1,39 @@
+.home-account { display:grid; flex:none; place-items:center; width:44px; height:44px; padding:4px; border:0; background:transparent; color:var(--ink); cursor:pointer; text-decoration:none; }
+.home-account:is(:hover,:focus-visible) { background:var(--yellow, #ffe500); }
+.home-account[aria-current="page"] { outline:2px solid var(--blue); outline-offset:2px; }
+.home-account img { width:34px; height:34px; }
+.account-menu { position:relative; flex:none; z-index:30; }
+.account-menu [hidden] { display:none !important; }
+.account-menu button[aria-expanded="true"] { background:var(--yellow, #ffe500); }
+#account-options { position:absolute; z-index:20; top:calc(100% + 8px); right:0; width:184px; background:#fff; border:2px solid var(--ink); box-shadow:4px 4px 0 var(--ink); color:var(--ink); font:700 17px/1.3 Arial,sans-serif; }
+#account-options :is(a,button) { display:flex; align-items:center; min-height:48px; width:100%; padding:10px 16px; background:#fff; color:inherit; font:inherit; border:0; text-align:left; text-decoration:none; }
+#account-options button { border-top:1px solid #bbc0cd; }
+#account-options :is(a,button):is(:hover,:focus-visible) { background:var(--blue); color:white; outline-offset:2px; }
+#account-options p { margin:0; padding:10px; color:#a70043; font-size:14px; }
+.account-menu :is(a,button):focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+.account-menu button { cursor:pointer; border-radius:0; }
+#account-options { max-height:calc(100dvh - 104px); overflow-y:auto; }
+@media (max-width:800px) {
+  .home-account img { width:30px; height:30px; }
+}
+@media (max-height:420px) {
+  #account-options :is(a,button) { min-height:40px; padding-block:7px; }
+}
+
+/* The account control sits alongside the page title, outside the scrolling navigation. */
+.revision-account { position:absolute; z-index:211; top:20px; right:24px; }
+.course-topic-page .revision-account { right:max(28px, calc((100% - var(--sidebar-width) - 1200px) / 2 + 28px)); }
+.resource-hub-page .revision-account { top:36px; right:max(32px, calc((100% - var(--sidebar-width) - 1180px) / 2)); }
+.concept-demo:not(.course-topic-page) .revision-account { top:16px; right:20px; }
+.has-sidebar .title-row, .problems-app .problems-heading { margin-right:60px; }
+.course-hub > :is(h1, .eyebrow) { padding-right:60px; }
+@media (max-width:1024px), (max-width:1366px) and (hover:none) and (pointer:coarse) {
+  .navigation-ready .has-sidebar .revision-account {
+    position:fixed; top:calc(9px + env(safe-area-inset-top, 0px));
+    right:max(16px, env(safe-area-inset-right, 0px));
+  }
+  .navigation-ready .site-mobile-header .sidebar-toggle { margin-right:56px; }
+  .navigation-ready .has-sidebar .title-row, .navigation-ready .problems-app .problems-heading { margin-right:0; }
+  .navigation-ready .course-hub > :is(h1, .eyebrow) { padding-right:0; }
+  .site-nav-open .revision-account { visibility:hidden; }
+}

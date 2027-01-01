@@ -861,3 +861,24 @@ footer {
     width: 50px;
   }
 }
+
+/* The unit picker wraps below the title and account control on narrow screens. */
+header > .account-menu { margin-left: auto; }
+.picker:not([hidden]) + .account-menu { margin-left: 0; }
+@media (max-width: 710px) and (min-height: 491px) {
+  header .picker { order: 1; }
+  header .title { flex: 1; min-width: 0; }
+}
+@media (max-width: 410px) and (min-height: 491px) {
+  header { column-gap: 8px; }
+  header .title { padding-left: 8px; }
+  header .eyebrow { font-size: 9px; }
+  header h1 { font-size: 23px; }
+}
+@media (max-width: 359px) {
+  header .eyebrow { display: none; }
+  header h1 { font-size: 21px; }
+}
+@media (max-height: 490px) {
+  header .picker { min-width: 0; }
+}

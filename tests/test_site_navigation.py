@@ -85,6 +85,29 @@ class NavigationTests(unittest.TestCase):
                 self.assertIn('defer', scripts[0])
                 self.assertTrue(scripts[0]['src'].endswith('site-navigation.js?v=1'))
 
+    def test_account_link_survives_every_page_depth_and_matches_its_controller(self):
+        pages = course.outputs()
+        for name in ('results.html', 'markbook.html'):
+            pages[name] = (ROOT / name).read_text(encoding='utf-8')
+        self.assertEqual(len(pages), 69)
+        for route, html in pages.items():
+            with self.subTest(route=route):
+                tags = Tags(html).tags
+                account, = (a for t, a in tags if t == 'a' and a.get('class') == 'home-account')
+                def relative_target(url):
+                    return posixpath.normpath(posixpath.join(posixpath.dirname(route), urlsplit(url).path))
+                self.assertEqual(relative_target(account['href']), 'login.html')
+                self.assertIn('aria-label', account)
+                self.assertEqual(sum(relative_target(a['href']) == 'assets/account-menu.css'
+                                     for t, a in tags if t == 'link' and a.get('rel') == 'stylesheet'), 1)
+                if not route.startswith(('courses/', 'concepts/')):
+                    continue
+                self.assertEqual(html.count('class="revision-account"'), 1)
+                self.assertEqual(sum(relative_target(a['src']) == 'assets/home-account.mjs'
+                                     for t, a in tags if t == 'script' and a.get('type') == 'module'), 1)
+                self.assertLess(html.index('class="revision-account"'), html.index('class="site-sidebar"'))
+                self.assertEqual(course.add_revision_account(html, route), html)
+
     def test_current_page_identity_and_all_local_navigation_links_survive(self):
         for route, html in course.outputs().items():
             with self.subTest(route=route):

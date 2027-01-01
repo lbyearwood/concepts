@@ -1,3 +1,5 @@
+import { pageAccount } from './account-menu.mjs?v=4';
+import { onSessionChange } from './account-session.mjs?v=1';
 import { api } from './account-api.mjs?v=2';
 import { makeRow, average, result, percent, band, COUNT, AVG } from './markbook-results.mjs?v=1';
 
@@ -12,6 +14,7 @@ const icons = [
 const tones = ['#b1f22c', '#00d6c0', '#3500ed', '#ff9021', '#d90058'];
 const $ = (id) => document.getElementById(id);
 
+const menu = pageAccount(document.querySelector('.home-account'));
 const group = $('group'),
   filter = $('activity'),
   jump = $('jump'),
@@ -151,6 +154,7 @@ async function start() {
   try {
     const { account } = await api('/session');
     if (id !== requestNumber) return;
+    menu.update(account);
     if (!account?.teacher) throw new Error(account ? 'forbidden' : 'signed_out');
     if (!account.owned.length) {
       showMessage('Create a class on your dashboard to start using the markbook.', 'Back to dashboard');
@@ -171,11 +175,16 @@ async function start() {
 }
 
 // A page restored from browser history must check the session again.
-window.addEventListener('pagehide', () => {
+function clearMarkbook() {
   requestNumber++;
   group.replaceChildren();
   document.body.classList.add('private');
   showMessage('Loading markbook…');
+}
+window.addEventListener('pagehide', clearMarkbook);
+onSessionChange(() => {
+  clearMarkbook();
+  location.reload();
 });
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) location.reload();

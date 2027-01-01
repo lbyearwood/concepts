@@ -1,20 +1,30 @@
 import { api } from './account-api.mjs?v=2';
-import { sessionChanged } from './account-session.mjs?v=1';
-import { accountMenu } from './account-menu.mjs?v=3';
+import { onSessionChange } from './account-session.mjs?v=1';
+import { pageAccount } from './account-menu.mjs?v=4';
 
-const menu = accountMenu(document.querySelector('.home-account'), async () => {
-  await api('/logout', {});
-  sessionChanged();
-  menu.update(null);
-  menu.wrapper.querySelector('a').focus();
+const anchor = document.querySelector('.home-account');
+const inRevision = !!anchor.closest('.revision-account');
+const menu = pageAccount(anchor, () => {
+  revision++;
+  if (inRevision) location.replace(anchor.href);
+  else anchor.focus();
 });
-menu.update(null);
-// Restore the correct menu on Back and after signing in on another tab.
+
+// A late session response must not restore an old menu after a change of account.
+let revision = 0;
 async function refresh() {
-  try { menu.update((await api('/session')).account); }
-  catch { menu.update(null); }
+  const current = ++revision;
+  try {
+    const { account } = await api('/session');
+    if (current === revision) menu.update(account);
+  } catch {
+    if (current === revision) menu.update(null);
+  }
 }
-// Start as soon as the menu exists, without waiting for images to finish loading.
+onSessionChange(() => {
+  menu.update(null);
+  refresh();
+});
 refresh();
 window.addEventListener('pageshow', event => {
   if (event.persisted) refresh();

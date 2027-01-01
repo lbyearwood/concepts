@@ -10,8 +10,10 @@
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex" />
     <title>Markbook | CSRevision</title>
-    <link href="assets/markbook.css?v=1" rel="stylesheet" />
-    <script type="module" src="assets/markbook.mjs?v=1"></script>
+    <link href="assets/markbook.css?v=2" rel="stylesheet" />
+    <link rel="stylesheet" href="assets/account-menu.css?v=1" />
+    <link rel="modulepreload" href="assets/account-menu.mjs?v=4" />
+    <script type="module" src="assets/markbook.mjs?v=2"></script>
   </head>
   <body class="private pending">
     <svg width="0" height="0" aria-hidden="true">
@@ -59,6 +61,7 @@
       <label class="switch" title="Red 0–50%, amber 51–79%, green 80–100%"
         ><input type="checkbox" id="paint" checked /><span class="swatch"></span>Colour scale</label
       >
+      <a class="home-account" href="login.html" aria-label="Sign in" title="Sign in"><img src="assets/icons/person-circle.svg" width="34" height="34" alt=""></a>
     </header>
     <section class="readout" aria-label="Selected result" aria-live="polite">
       <b id="address"></b>

@@ -1,7 +1,7 @@
 import { api, newPassword, signInKeys } from './account-api.mjs?v=2';
 
-import { sessionChanged } from './account-session.mjs?v=1';
-import { accountMenu } from './account-menu.mjs?v=3';
+import { onSessionChange, sessionChanged } from './account-session.mjs?v=1';
+import { accountMenu } from './account-menu.mjs?v=4';
 import { teacherDashboard } from './teacher.mjs?v=3';
 
 const get = id => document.getElementById(id);
@@ -200,6 +200,8 @@ async function restore() {
   const result = await api('/session');
   if (result.account) await showAccount(result.account);
 }
+// Discard any open dashboard or editor when another tab changes the session.
+onSessionChange(() => location.reload());
 window.addEventListener('pagehide', () => {
   form.reset();
   showForm(false);

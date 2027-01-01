@@ -1,3 +1,4 @@
+import { pageAccount } from './account-menu.mjs?v=4';
 import { onSessionChange } from './account-session.mjs?v=1';
 import { api } from './account-api.mjs?v=2';
 import { activities, AVG, COUNT, topicScores, result, band } from './markbook-results.mjs?v=2';
@@ -12,6 +13,7 @@ const icons = [
 ];
 const order = [5, 0, 1, 2, 3, 4];
 const labels = ['Slides', 'Quiz', 'Test', 'Crossword', 'Mix and Match', 'Shoot the answer'];
+const menu = pageAccount(document.querySelector('.home-account'));
 const chooser = document.querySelector('#unit');
 const sheet = document.querySelector('#topics');
 const chevron = '<svg aria-hidden="true" class="chev" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg>';
@@ -179,6 +181,8 @@ async function load() {
       for (const unit of units) chooser.add(new Option(unit.title));
       chooser.selectedIndex = 0;
     }
+    // A successful response is restricted to students. Reuse it without a second session request.
+    menu.update({ teacher: false });
     currentMarks = data.results;
     setMessage('');
     showUnit();
@@ -192,6 +196,7 @@ async function load() {
   } catch (error) {
     if (id !== attempt) return;
     clearPrivateResults();
+    menu.update(error.message === 'forbidden' ? { teacher: true } : null);
     if (error.message === 'signed_out') setMessage('Sign in to see your results.', 'Go to sign in');
     else if (error.message === 'forbidden')
       setMessage('Teachers can view results in the markbook.', 'Open markbook', 'markbook.html');
@@ -199,6 +204,7 @@ async function load() {
   }
 }
 onSessionChange(() => {
+  menu.update(null);
   clearPrivateResults();
   savedTopic = null;
   savedTop = 0;

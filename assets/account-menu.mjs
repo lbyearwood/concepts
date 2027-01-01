@@ -1,3 +1,19 @@
+import { api } from './account-api.mjs?v=2';
+import { sessionChanged } from './account-session.mjs?v=1';
+
+// The sign-in link always points to the site root, even on nested revision pages.
+export function pageAccount(anchor, afterSignOut) {
+  const menu = accountMenu(anchor, async () => {
+    await api('/logout', {});
+    sessionChanged();
+    menu.update(null);
+    if (afterSignOut) afterSignOut();
+    else location.replace(anchor.href);
+  });
+  menu.update(null);
+  return menu;
+}
+
 // The link remains usable without JavaScript and for signed-out visitors.
 export function accountMenu(anchor, signOut, goToAccount) {
   const wrapper = document.createElement('div');
@@ -16,14 +32,14 @@ export function accountMenu(anchor, signOut, goToAccount) {
   const link = document.createElement('a');
   link.href = anchor.href;
   const results = document.createElement('a');
-  results.href = 'results.html';
+  results.href = new URL('results.html', anchor.href).href;
   results.textContent = 'My results';
   results.hidden = true;
   const revise = document.createElement('a');
-  revise.href = 'courses/gcse-computer-science/index.html';
+  revise.href = new URL('courses/gcse-computer-science/index.html', anchor.href).href;
   revise.textContent = 'Start revising';
   const home = document.createElement('a');
-  home.href = 'index.html';
+  home.href = new URL('index.html', anchor.href).href;
   home.textContent = 'Home';
   const out = document.createElement('button');
   out.type = 'button';

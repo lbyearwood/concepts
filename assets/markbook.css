@@ -1815,3 +1815,20 @@ body > svg {
     display: block;
   }
 }
+
+.private header .account-menu { margin-left: auto; }
+@media (max-width: 1180px) {
+  header { column-gap: 10px; }
+}
+@media (max-width: 440px) {
+  header { column-gap: 6px; }
+  header .switch { white-space: normal; line-height: 1.15; }
+  header .swatch { flex-shrink: 0; }
+}
+@media (max-width: 340px) {
+  header .switch { max-width: 84px; }
+}
+@media (max-height: 480px) {
+  header .tools { order: 0; }
+  header .account-menu { margin-left: auto; }
+}
