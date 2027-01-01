@@ -44,7 +44,7 @@ DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE id = ? AND emai
 ```
 
 Sign in again. The account icon on the homepage and in class management opens
-**Dashboard** and **Sign out**. Each card shows the teacher's class, student
+**Dashboard**, **Session history** and **Sign out**. Each card shows the teacher's class, student
 count and current code. **View students** opens that register. Use **Manage
 classes** to create a class or replace its code. Replacing a code invalidates
 the previous code and retains members. In **Manage students**, a teacher can
@@ -125,6 +125,63 @@ its topics collapsed. The page removes results while hidden and checks the
 session before restoring the view. Test two students in a shared class,
 overlapping memberships, sign-out and return from a lesson with local data.
 
+## Addresses and session history
+
+The public site serves each account entry as a real HTML file. The course builder
+generates the account entries from the shared sign-in template. After a session
+check the student home is `account.html` and the teacher home is `dashboard.html`.
+Sign-in and account creation use `login.html` and `register.html`. Teachers also
+have `classes.html` and `students.html`. The menu links to the signed-in account's
+`history.html`. A direct link never grants access.
+
+- Class and student selections use opaque record IDs in a fragment. The roster
+  and teacher permissions are checked again before opening an editor. Opening
+  a URL never submits an action or restores a password or confirmation.
+- Results and the markbook use unit, topic and activity parameters. The class
+  selection in a markbook link uses a fragment.
+- Each lesson uses `#slides` on its own topic URL. Keyword dialogs use `#keywords`.
+  A Google Slides player controls its own internal slide navigation.
+- Programming routes describe the collection, category, problem and learning
+  view. Each line, stage and checkpoint has its own position. Only the current
+  browser attempt can resume answers. A copied link stops at the first unmet
+  checkpoint. Layout, focus and transient menu state are not screens.
+
+The existing secure first-party session cookie associates signed-in screens and
+errors with the account. No tracking cookie is issued to visitors. The Worker
+creates a separate, random visit ID for each session. It is not a sign-in
+credential. The Worker accepts an event only when that visit matches the active
+cookie and checks the route against the generated catalogue. The session stays
+linked to the existing user ID. History never stores a second copy of the email.
+Timestamps use UTC epoch seconds. The viewer displays local time.
+
+Events remain in D1 across sign-out, cookie expiry, password changes and later
+logins. Login sessions still expire after 12 hours. There is no student switch
+or automatic history expiry. The existing permanent deletion of an account
+removes its linked sessions and events. The history list is read-only and
+scoped to the authenticated account, including for teachers.
+
+For authorised support checks, use the private D1 database. Bind the known
+account ID, or look it up separately in the existing users table. Keep rows
+and identifiers out of public files and support screenshots.
+
+```sql
+SELECT datetime(e.recorded_at, 'unixepoch') AS time_utc,
+       e.route, e.feature, e.error_code, e.http_status
+FROM visit_sessions s JOIN visit_events e ON e.visit_id = s.id
+WHERE s.user_id = ? AND e.error_code IS NOT NULL
+ORDER BY e.id DESC LIMIT 50;
+```
+
+The Worker records supported feature failures before replying. The browser
+reports failures including missing resources, uncaught script errors and
+failed network requests. For an unknown address, the diagnostic route is
+`/404.html` so a mistyped URL cannot store personal data. Form data, answers,
+class identifiers, student selections, exception text and credentials are
+excluded. Client reports are diagnostic hints and can be incomplete if a
+page cannot load the recorder or reach the Worker. An external player's
+private errors are outside the host page's visibility. Keep the route
+catalogue and Worker in sync when adding new screens or problem IDs.
+
 ## Service maintenance
 
 Use Node 24 for `node --test tests/accounts.test.mjs`. Run both site builder
@@ -147,7 +204,7 @@ key unchanged across releases. Replacing it requires re-encrypting all saved
 codes. Never store secrets in a public or synced folder. Keep workers.dev
 and preview URLs disabled. No changes to the main or www records are needed.
 
-Apply migrations through 0004 before deploying the Worker. Verify `GET /health`, the
+Apply migrations through 0005 before deploying the Worker. Verify `GET /health`, the
 unauthenticated session and rejection of unauthenticated changes, including
 `/students/save` and `/students/delete`, over HTTPS. Publish the matching client by the
 repository's normal main-branch Pages workflow. Check the served revision,

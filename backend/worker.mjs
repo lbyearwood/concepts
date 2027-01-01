@@ -1,7 +1,9 @@
+import { allowedRoute, historyPage, recordEvent } from './history.mjs';
 import { authenticate, changeStudent, currentUser, join, limit, loginSalt, Problem, profile, signOut, studentResults, teacherAction } from './accounts.mjs';
 
 const site = 'https://csrevision.org.uk';
 const methods = new Map([
+  ['/history/list', 'POST'], ['/history/events', 'POST'],
   ['/health', 'GET'], ['/session', 'GET'], ['/students/results', 'GET'], ['/login', 'POST'], ['/register', 'POST'],
   ['/logout', 'POST'], ['/classes/join', 'POST'], ['/classes', 'POST'],
   ['/classes/cards', 'POST'], ['/classes/code', 'POST'], ['/classes/add', 'POST'], ['/classes/members', 'POST'],
@@ -38,22 +40,29 @@ async function handle(request, env, path) {
       env.ACCOUNT_PEPPER.length < 43) throw new Problem(503, 'unavailable');
   if (path === '/health') {
     if (!/^[a-f0-9]{64}$/.test(env.CLASS_CODE_KEY || '')) throw new Problem(503, 'unavailable');
-    await env.DB.prepare('SELECT u.id, c.code_box, u.login_salt, u.student_version FROM users u ' +
+    await env.DB.prepare('SELECT u.id, c.code_box, u.login_salt, u.student_version, s.visit_id FROM users u ' +
       'LEFT JOIN student_managers a ON a.user_id = u.id JOIN sessions s ON s.user_id = u.id ' +
       'JOIN memberships m ON m.user_id = u.id JOIN classes c ON c.id = m.class_id ' +
-      'LEFT JOIN activity_results r ON r.class_id = c.id AND r.user_id = m.user_id LIMIT 0').all();
+      'LEFT JOIN activity_results r ON r.class_id = c.id AND r.user_id = m.user_id LEFT JOIN visit_events e ON e.visit_id = s.visit_id LIMIT 0').all();
     return { body: { ready: true } };
   }
   if (path === '/session') {
     const user = await currentUser(request, env.DB);
-    return { body: { account: user ? await profile(env.DB, user) : null } };
+    return { visit: user?.visitId, body: { account: user ? await profile(env.DB, user) : null } };
   }
   if (path === '/students/results') {
     const user = await currentUser(request, env.DB);
     if (!user) throw new Problem(401, 'signed_out');
-    return { body: await studentResults(env.DB, user) };
+    return { visit: user.visitId, body: await studentResults(env.DB, user) };
   }
   const data = await readJson(request);
+  if (path === '/history/events' || path === '/history/list') {
+    const user = await currentUser(request, env.DB);
+    if (!user) throw new Problem(401, 'signed_out');
+    await limit(env.NETWORK_LIMIT, 'history:' + user.id);
+    if (path === '/history/events') return { body: await recordEvent(env.DB, user, data) };
+    return { body: await historyPage(env.DB, user, data) };
+  }
   if (path === '/logout') return signOut(request, env.DB);
   await limit(env.NETWORK_LIMIT, request.headers.get('CF-Connecting-IP') || 'local');
   if (path === '/login/salt') return { body: await loginSalt(env, data.email) };
@@ -76,6 +85,20 @@ async function handle(request, env, path) {
     return { body: { account: await profile(env.DB, user) } };
   }
   return { body: await teacherAction(env.DB, user, path, data, env.CLASS_CODE_KEY) };
+}
+
+// Record authoritative application failures even if the tab closes before
+// the error response arrives. Never expand a request body into a log.
+async function noteFailure(request, env, path, code, status) {
+  if (path === '/history/events' || !request.headers.has('Cookie') || status === 401 || status === 429) return false;
+  const screen = request.headers.get('X-CSR-Screen');
+  const route = path === '/students/results' ? '/results.html' : screen;
+  if (!allowedRoute(route)) return false;
+  const user = await currentUser(request, env.DB);
+  if (!user?.visitId) return false;
+  await limit(env.NETWORK_LIMIT, 'history:' + user.id);
+  await recordEvent(env.DB, user, { visit: user.visitId, route, feature: path, code: code.toUpperCase(), status });
+  return true;
 }
 
 export default {
@@ -101,16 +124,27 @@ export default {
     if (!methods.has(path) || url.search) return reply({ error: 'not_found' }, 404);
     if (request.method === 'OPTIONS') {
       headers.set('Access-Control-Allow-Methods', methods.get(path));
-      headers.set('Access-Control-Allow-Headers', 'Content-Type');
+      headers.set('Access-Control-Allow-Headers', 'Content-Type, X-CSR-Screen');
       headers.set('Access-Control-Max-Age', '600');
       return reply(null, 204);
     }
     if (request.method !== methods.get(path)) return reply({ error: 'method' }, 405);
     try {
       const result = await handle(request, env, path);
+      if (result.visit) {
+        headers.set('Access-Control-Expose-Headers', 'X-CSR-Visit');
+        headers.set('X-CSR-Visit', result.visit);
+      }
       if (result.cookie) headers.set('Set-Cookie', result.cookie);
       return reply(result.body, 200);
     } catch (err) {
+      try {
+        const known = err instanceof Problem;
+        if (await noteFailure(request, env, path, known ? err.message : 'unavailable', known ? err.status : 503)) {
+          headers.set('Access-Control-Expose-Headers', 'X-CSR-Logged');
+          headers.set('X-CSR-Logged', '1');
+        }
+      } catch { /* Diagnostics must never mask the original error response. */ }
       if (err instanceof Problem) {
         if (err.status === 429) headers.set('Retry-After', '60');
         return reply({ error: err.message }, err.status);

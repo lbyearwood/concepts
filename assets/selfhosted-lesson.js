@@ -69,6 +69,7 @@
       loaded = true;
       show(0);
     } catch (error) {
+      globalThis.CSRRoutes?.failure('slides', 'SLIDE_LOAD');
       counter.textContent = 'Unavailable';
       message('The self-hosted slides are not available yet. The automatic update must complete successfully before students can view them here.');
       console.warn('CSRevision slides:', error.message);
@@ -76,10 +77,8 @@
   }
 
   trigger.disabled = false;
-  trigger.addEventListener('click', () => {
-    dialog.showModal();
-    load();
-  });
+  const openLesson = () => { dialog.showModal(); load(); };
+  trigger.addEventListener('click', globalThis.CSRRoutes?.dialog(dialog, 'slides', openLesson) || openLesson);
   previous.addEventListener('click', () => show(slideIndex - 1));
   next.addEventListener('click', () => show(slideIndex + 1));
   close.addEventListener('click', () => dialog.close());

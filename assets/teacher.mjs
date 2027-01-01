@@ -1,6 +1,7 @@
-import { api } from './account-api.mjs?v=2';
-import { studentEditor } from './student-editor.mjs?v=1';
+import { api } from './account-api.mjs?v=3';
+import { studentEditor } from './student-editor.mjs?v=2';
 
+const routes = window.CSRRoutes;
 const get = id => document.getElementById(id);
 const root = get('teacher-panel');
 const picker = get('class-picker');
@@ -23,7 +24,8 @@ export function teacherDashboard({ run, feedback, logout }) {
   let selectedClass = null;
   let deleting = false;
 
-  function closeChange() {
+  function closeChange(clearRoute = true) {
+    if (clearRoute && selectedClass) routes.write('classes.html', true);
     dialog.close();
     selectedClass = null;
     input.value = '';
@@ -56,6 +58,7 @@ export function teacherDashboard({ run, feedback, logout }) {
     input.value = remove ? '' : group.name;
     confirm.textContent = remove ? 'Delete class' : 'Save name';
     confirm.disabled = true;
+    routes.write('classes.html#class/' + group.id + (remove ? '/delete' : '/edit'));
     dialog.showModal();
     if (!remove) input.select();
   }
@@ -90,8 +93,8 @@ export function teacherDashboard({ run, feedback, logout }) {
   });
 
   function reset() {
-    editor.close();
-    closeChange();
+    editor.close(false);
+    closeChange(false);
     root.hidden = true;
     document.body.classList.remove('show-teacher');
     get('teacher-name').textContent = get('teacher-email').textContent = '';
@@ -105,7 +108,7 @@ export function teacherDashboard({ run, feedback, logout }) {
     create.reset();
   }
 
-  function renderMembers({ members }) {
+  function renderMembers({ members }, restore) {
     get('roster').hidden = false;
     get('no-members').hidden = members.length > 0;
     get('roster-title').textContent = 'Students (' + members.length + ')';
@@ -127,13 +130,20 @@ export function teacherDashboard({ run, feedback, logout }) {
       }
       return item;
     }));
+    if (restore?.pupil) {
+      const item = members.find(student => student.id === restore.pupil);
+      if (item) editor.open(item, picker.value, restore.action);
+      else routes.write('students.html#class/' + picker.value, true);
+    }
   }
 
-  async function loadMembers() {
+  async function loadMembers(restore) {
     roster.replaceChildren();
     get('roster').hidden = true;
     add.reset();
-    if (picker.value) renderMembers(await api('/classes/members', { classId: picker.value }));
+    if (!picker.value) return;
+    if (!restore) routes.write('students.html#class/' + picker.value);
+    renderMembers(await api('/classes/members', { classId: picker.value }), restore);
   }
 
   function renderCard(group) {
@@ -151,6 +161,7 @@ export function teacherDashboard({ run, feedback, logout }) {
         await navigator.clipboard.writeText(code.textContent);
         if (card.isConnected) feedback('Class code copied.');
       } catch {
+        routes.failure('clipboard', 'CLIPBOARD');
         if (card.isConnected) feedback('Select the class code to copy it manually.', true);
       }
     });
@@ -169,6 +180,17 @@ export function teacherDashboard({ run, feedback, logout }) {
     const replace = card.querySelector('.replace-code');
     replace.hidden = view !== 'classes';
     replace.querySelector('summary').setAttribute('aria-label', 'Replace class code for ' + group.name);
+    if (view === 'classes') {
+      const address = 'classes.html#class/' + group.id + '/code';
+      replace.open = location.hash === '#class/' + group.id + '/code';
+      replace.addEventListener('toggle', () => {
+        if (!card.isConnected || view !== 'classes') return;
+        if (replace.open) {
+          for (const other of cards.querySelectorAll('.replace-code')) if (other !== replace) other.open = false;
+          routes.write(address);
+        } else if (location.hash === '#class/' + group.id + '/code') routes.write('classes.html', true);
+      });
+    }
     replace.querySelector('button').addEventListener('click', () => run(async () => {
       const result = await api('/classes/code', { classId: group.id });
       group.code = result.code;
@@ -187,6 +209,17 @@ export function teacherDashboard({ run, feedback, logout }) {
 
   async function show(next, id, focus = true) {
     view = next;
+    const restore = focus ? {} : routes.privateView(location.hash);
+    const selected = id || restore.group || picker.value;
+    let hash = '';
+    if (view === 'students' && selected) {
+      hash = '#class/' + selected;
+      if (restore.pupil) hash += '/student/' + restore.pupil + '/' + restore.action;
+    }
+    if (view === 'classes' && restore.group && !restore.pupil && ['edit', 'delete', 'code'].includes(restore.action)) {
+      hash = '#class/' + restore.group + '/' + restore.action;
+    }
+    routes.write(view + '.html' + hash, !focus);
     for (const tab of tabs) {
       if (tab.dataset.view === view) {
         tab.setAttribute('aria-current', 'page');
@@ -203,15 +236,24 @@ export function teacherDashboard({ run, feedback, logout }) {
     cards.replaceChildren();
     roster.replaceChildren();
     if (focus) title.focus();
-    const selected = id || picker.value;
     groups = (await api('/classes/cards', {})).classes;
-    if (view !== 'students') return draw();
+    if (view !== 'students') {
+      draw();
+      if (view === 'classes' && hash) {
+        const group = groups.find(item => item.id === restore.group);
+        if (!group) routes.write('classes.html', true);
+        else if (restore.action !== 'code') openChange(group, restore.action === 'delete');
+      }
+      return;
+    }
     get('no-register').hidden = !!groups.length;
     get('new-class').hidden = !!groups.length;
     get('register-fields').hidden = !groups.length;
     picker.replaceChildren(...groups.map(group => new Option(group.name, group.id)));
     if (groups.some(group => group.id === selected)) picker.value = selected;
-    await loadMembers();
+    const valid = groups.some(group => group.id === selected);
+    if (!valid || !restore.pupil) routes.write('students.html' + (picker.value ? '#class/' + picker.value : ''), true);
+    await loadMembers(valid ? restore : {});
   }
 
   function navigate(next, id) {
@@ -223,7 +265,7 @@ export function teacherDashboard({ run, feedback, logout }) {
     await navigate('classes');
     if (view === 'classes') get('class-name').focus();
   });
-  picker.addEventListener('change', () => run(loadMembers));
+  picker.addEventListener('change', () => run(() => loadMembers()));
   create.addEventListener('submit', event => {
     event.preventDefault();
     run(async () => {
@@ -245,12 +287,18 @@ export function teacherDashboard({ run, feedback, logout }) {
   });
   return {
     reset, home: () => navigate('dashboard'),
+    refreshControls() {
+      if (selectedClass) confirm.disabled = !canConfirm();
+      if (!root.hidden) editor.refresh();
+    },
     async open(user) {
       get('teacher-name').textContent = user.firstName + ' ' + user.surname;
       get('teacher-email').textContent = user.email;
       root.hidden = false;
       document.body.classList.add('show-teacher');
-      await show('dashboard', null, false);
+      const name = location.pathname.split('/').pop();
+      const next = name === 'classes.html' ? 'classes' : name === 'students.html' ? 'students' : 'dashboard';
+      await show(next, null, false);
     }
   };
 }

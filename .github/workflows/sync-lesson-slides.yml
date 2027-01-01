@@ -59,7 +59,7 @@ jobs:
           node --test tests/tutorial-dismissal.test.cjs
           node --test tests/tutorial-copy-guard.test.cjs
           node --test tests/site-navigation.test.cjs
-          node --test tests/accounts.test.mjs tests/markbook.test.mjs
+          node --test tests/accounts.test.mjs tests/markbook.test.mjs tests/routes.test.mjs
           node --test tests/tutorial-session.test.cjs
           node --test tests/tutorial-presentation.test.cjs
           node --test tests/practice-walkthrough.test.cjs
@@ -106,7 +106,7 @@ jobs:
       - name: Collect only public site files
         run: |
           mkdir -p "$RUNNER_TEMP/public"
-          cp -R CNAME index.html login.html markbook.html results.html assets courses concepts data "$RUNNER_TEMP/public/"
+          cp -R CNAME index.html login.html register.html account.html dashboard.html classes.html students.html history.html 404.html markbook.html results.html assets courses concepts data "$RUNNER_TEMP/public/"
 
       - name: Package website for GitHub Pages
         uses: actions/upload-pages-artifact@v3

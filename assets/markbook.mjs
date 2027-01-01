@@ -1,7 +1,7 @@
-import { pageAccount } from './account-menu.mjs?v=4';
+import { pageAccount } from './account-menu.mjs?v=5';
 import { onSessionChange } from './account-session.mjs?v=1';
-import { api } from './account-api.mjs?v=2';
-import { makeRow, average, result, percent, band, COUNT, AVG } from './markbook-results.mjs?v=1';
+import { api } from './account-api.mjs?v=3';
+import { activities, makeRow, average, result, percent, band, COUNT, AVG } from './markbook-results.mjs?v=1';
 
 const kindNames = ['Quiz', 'Test', 'Crossword', 'Mix and Match', 'Shoot the answer'];
 const icons = [
@@ -14,6 +14,7 @@ const icons = [
 const tones = ['#b1f22c', '#00d6c0', '#3500ed', '#ff9021', '#d90058'];
 const $ = (id) => document.getElementById(id);
 
+const routes = window.CSRRoutes;
 const menu = pageAccount(document.querySelector('.home-account'));
 const group = $('group'),
   filter = $('activity'),
@@ -103,7 +104,7 @@ function showMessage(text, next = '') {
   $('message').textContent = text;
   $('action').hidden = !next;
   $('action').textContent = next;
-  $('action').href = next === 'Try again' ? 'markbook.html' : 'login.html';
+  $('action').href = next === 'Try again' ? location.href : next === 'Back to dashboard' ? 'dashboard.html' : 'login.html';
   $('state').hidden = false;
 }
 
@@ -120,6 +121,29 @@ function unavailable(error) {
   } else {
     showMessage('The markbook couldn’t load. Please try again.', 'Try again');
   }
+}
+
+function saveView(replace = false) {
+  const url = new URL('markbook.html', location.href);
+  url.searchParams.set('unit', current + 1);
+  if (detail()) url.searchParams.set('topic', target + 1);
+  else if (!overview()) url.searchParams.set('activity', activities[metric()]);
+  if (group.value) url.hash = 'class/' + group.value;
+  routes.write(url, replace);
+}
+
+function restoreView(url) {
+  const selected = routes.resultView(url, course);
+  const i = activities.indexOf(selected.activity);
+  const item = [...group.options].find(option => option.value === selected.group);
+  group.selectedIndex = item?.index ?? 0;
+  current = selected.index;
+  pupil = 0;
+  target = Math.max(0, selected.topic);
+  filter.value = selected.topic >= 0 ? 'topic' : i >= 0 ? String(i) : 'overview';
+  kind = detail() ? AVG : metric();
+  saveView(true);
+  loadUnit();
 }
 
 async function loadUnit() {
@@ -160,9 +184,7 @@ async function start() {
       showMessage('Create a class on your dashboard to start using the markbook.', 'Back to dashboard');
       return;
     }
-    const response = await fetch('data/gcse-course.json');
-    if (!response.ok) throw new Error('course');
-    const { units } = await response.json();
+    const units = await routes.loadCourse();
     if (id !== requestNumber) return;
     course = units.map((unit) => ({ name: unit.title, titles: unit.topics.map((topic) => topic.title) }));
     for (const item of account.owned) group.add(new Option(item.name, item.id));
@@ -195,6 +217,7 @@ function topicView(t, focus) {
   target = t;
   kind = keep;
   filter.value = 'topic';
+  saveView();
   build();
   if (focus === 'cell' || !focus) choose(pupil, order.indexOf(kind), true);
   else if (focus === 'previous' || focus === 'next') {
@@ -207,6 +230,7 @@ function topicView(t, focus) {
 function overviewView() {
   filter.value = 'overview';
   kind = AVG;
+  saveView();
   build();
   const heading = $('headers').querySelector('[data-topic="' + target + '"]');
   if (heading) heading.focus({ preventScroll: true });
@@ -354,10 +378,12 @@ function init() {
     .join('');
   group.addEventListener('change', () => {
     pupil = 0;
+    saveView();
     loadUnit();
   });
   filter.addEventListener('change', () => {
     if (!detail()) kind = metric();
+    saveView();
     build();
   });
   jump.addEventListener('change', () => {
@@ -373,6 +399,7 @@ function init() {
     current = id;
     target = 0;
     kind = metric();
+    saveView();
     loadUnit();
     b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
@@ -400,7 +427,8 @@ function init() {
     }
   });
   grid.classList.toggle('colour', $('paint').checked);
-  loadUnit();
+  routes.listen(restoreView);
+  restoreView(routes.read());
 }
 const shortTopics = [
   'Variables',

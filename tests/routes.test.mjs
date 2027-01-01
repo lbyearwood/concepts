@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { catalogue } from '../backend/routes.generated.mjs';
+import { allowedRoute } from '../backend/history.mjs';
+import routes from '../assets/routes.js';
+
+const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+const origin = 'https://csrevision.org.uk';
+const group = '12345678-1234-1234-1234-123456789abc';
+const pupil = 'abcdabcd-1234-1234-1234-123456789abc';
+
+test('every published screen and catalogue dialog loads the router and has an allowed address', () => {
+  const workflow = read('.github/workflows/sync-lesson-slides.yml');
+  assert.equal(catalogue.lessons.length, 60);
+  assert.equal(catalogue.keywords.length, 4);
+  assert.equal(Object.keys(catalogue.problems).length, 154);
+  const check = path => assert.ok(allowedRoute(routes.diagnosticRoute(new URL(path, origin))), path);
+  for (const path of catalogue.pages) {
+    const html = read(path.slice(1));
+    assert.equal(html.split('assets/routes.js').length, 2, path);
+    assert.ok(workflow.includes(' ' + path.split('/')[1] + ' '), path);
+    check(path);
+  }
+  for (const path of catalogue.lessons) check(path + '#slides');
+  for (const path of catalogue.keywords) check(path + '#keywords');
+  for (const [id, key] of Object.entries(catalogue.problems)) {
+    const [level, category] = key.split('/');
+    const href = catalogue.programming + '?level=' + level + '&category=' + category + '&problem=' + id;
+    check(href + '&view=question');
+    check(href + '&view=check&step=1&line=2&check=1');
+    check(href + '&view=prediction&step=1&line=2&check=2');
+  }
+});
+
+test('private details and incoming parameters never become diagnostic data', () => {
+  for (const action of ['edit', 'password', 'delete']) {
+    const url = new URL('/students.html?email=private#class/' + group + '/student/' + pupil + '/' + action, origin);
+    assert.deepEqual(routes.privateView(url.hash), { group, pupil, action });
+    assert.equal(routes.diagnosticRoute(url), '/students.html#' + action);
+    assert.equal(allowedRoute(url.pathname + url.hash), false);
+    assert.ok(allowedRoute(routes.diagnosticRoute(url)));
+  }
+  assert.deepEqual(routes.privateView('#class/not-a-class/student/x/edit'), {});
+  assert.equal(routes.diagnosticRoute(new URL('/classes.html#class/' + group + '/code', origin)), '/classes.html#code');
+  assert.equal(routes.diagnosticRoute(new URL('/results.html?unit=2&topic=3&name=Test', origin)), '/results.html?unit=2&topic=3');
+  assert.equal(allowedRoute('/results.html?unit=9'), false);
+  assert.equal(allowedRoute('/markbook.html?unit=1&unit=2'), false);
+  assert.equal(allowedRoute('/markbook.html?unit=1&activity=slides'), true);
+  const units = [{ topics: ['T1'] }, { topics: ['T2', 'T3'] }];
+  assert.deepEqual(routes.resultView(new URL('/markbook.html?unit=2&topic=2#class/' + group, origin), units),
+    { index: 1, topic: 1, activity: null, group });
+  assert.equal(routes.resultView(new URL('/results.html?unit=10&topic=60', origin), units).topic, -1);
+});
+
+test('navigation replays modal state, reports safe codes once per screen, and stops reporting after logout', () => {
+  const handlers = {}, sent = [];
+  let location = new URL('/concepts/algorithms/linear-search.html', origin);
+  const window = { addEventListener: (event, fn) => { handlers[event] = fn; } };
+  const history = {
+    pushState(state, title, url) { this.state = state; location.href = url.href; },
+    back() { location.hash = ''; handlers.popstate(); }
+  };
+  vm.runInNewContext(read('assets/routes.js'), {
+    URL, URLSearchParams, location, history, window, setTimeout: fn => fn(),
+    document: { documentElement: { hasAttribute: () => false } },
+    fetch: async (url, opts) => { sent.push(JSON.parse(opts.body)); }
+  });
+  const router = window.CSRRoutes;
+  const dialog = { open: false, addEventListener: (event, fn) => { handlers[event] = fn; },
+    close() { this.open = false; handlers.close(); } };
+  const open = router.dialog(dialog, 'keywords', () => { dialog.open = true; });
+  router.identify('a'.repeat(32));
+  open();
+  assert.equal(location.hash, '#keywords');
+  handlers.error({ target: window, message: 'private input' });
+  handlers.error({ target: window, message: 'another private input' });
+  handlers.unhandledrejection({ reason: 'private input' });
+  handlers.error({ target: { tagName: 'SCRIPT' } });
+  assert.deepEqual(sent.filter(e => e.code).map(e => e.code), ['SCRIPT_ERROR', 'PROMISE_ERROR', 'SCRIPT_LOAD']);
+  assert.ok(!JSON.stringify(sent).includes('private'));
+  assert.equal(sent.at(-1).route, location.pathname + '#keywords');
+  history.back();
+  assert.equal(dialog.open, false);
+  location.hash = '#keywords';
+  handlers.popstate();
+  assert.equal(dialog.open, true);
+  dialog.close();
+  assert.equal(location.hash, '');
+  const count = sent.length;
+  router.identify(null);
+  open();
+  assert.equal(sent.length, count);
+});

@@ -1,9 +1,11 @@
-import { api, newPassword, signInKeys } from './account-api.mjs?v=2';
+import { api, newPassword, signInKeys } from './account-api.mjs?v=3';
 
 import { onSessionChange, sessionChanged } from './account-session.mjs?v=1';
-import { accountMenu } from './account-menu.mjs?v=4';
-import { teacherDashboard } from './teacher.mjs?v=3';
+import { accountMenu } from './account-menu.mjs?v=5';
+import { teacherDashboard } from './teacher.mjs?v=4';
 
+const routes = window.CSRRoutes;
+const protectedPage = () => /\/(account|dashboard|classes|students)\.html$/.test(location.pathname);
 const get = id => document.getElementById(id);
 const form = get('login-form');
 const panel = document.querySelector('.login-layout');
@@ -22,6 +24,7 @@ const menu = accountMenu(document.querySelector('.home-account'), logout, () => 
 });
 let registering = false;
 let busy = false;
+let revisit = false;
 
 const messages = {
   invalid_name: 'Enter a first name and surname.',
@@ -101,13 +104,23 @@ async function run(action) {
   try {
     await action();
   } catch (e) {
-    if (e.message === 'signed_out') showForm(false);
+    if (protectedPage() && teacher.hidden && get('account-panel').hidden) {
+      routes.write('login.html', true);
+      get('auth-panel').hidden = false;
+    }
+    if (e.message === 'signed_out') {
+      showForm(false);
+      routes.write('login.html', true);
+    }
+    if (e.message === 'blocked_cookie') routes.failure('account', 'SESSION_COOKIE');
     feedback(Object.hasOwn(messages, e.message) ? messages[e.message] : messages.unavailable, true);
   } finally {
     get('login-main').removeAttribute('aria-busy');
     form.querySelector('fieldset').disabled = false;
     for (const control of document.querySelectorAll('button, select, #account-panel input, #teacher-panel input')) control.disabled = false;
     busy = false;
+    dashboard.refreshControls();
+    if (revisit) { revisit = false; void run(restore); }
   }
 }
 
@@ -123,6 +136,7 @@ async function showAccount(user) {
     get('teacher-menu').append(menu.wrapper);
     return dashboard.open(user);
   }
+  routes.write('account.html', true);
   get('sign-out').hidden = false;
   get('account-panel').hidden = false;
   heading.textContent = user.firstName + ' ' + user.surname;
@@ -137,6 +151,7 @@ async function showAccount(user) {
 }
 
 change.addEventListener('click', () => {
+  routes.write(registering ? 'login.html' : 'register.html');
   showForm(!registering);
   get(registering ? 'first-name' : 'login-email').focus();
 });
@@ -187,6 +202,7 @@ function logout() {
   return run(async () => {
     await api('/logout', {});
     sessionChanged();
+    routes.write('login.html', true);
     showForm(false);
     feedback('You’ve signed out.');
   });
@@ -194,10 +210,21 @@ function logout() {
 get('sign-out').addEventListener('click', logout);
 
 async function restore() {
-  showForm(false);
+  const create = location.pathname.endsWith('/register.html');
+  showForm(create);
+  if (protectedPage()) get('auth-panel').hidden = true;
   const result = await api('/session');
   if (result.account) await showAccount(result.account);
+  else {
+    routes.write(create ? 'register.html' : 'login.html', true);
+    get('auth-panel').hidden = false;
+  }
 }
+routes.listen(() => {
+  if (location.hash === '#login-main') return;
+  if (busy) revisit = true;
+  else void run(restore);
+});
 // Discard any open dashboard or editor when another tab changes the session.
 onSessionChange(() => location.reload());
 window.addEventListener('pagehide', () => {

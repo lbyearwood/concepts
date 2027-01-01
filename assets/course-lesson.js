@@ -66,7 +66,7 @@
   }
   new ResizeObserver(fitPlayer).observe(player);
   trigger.disabled = false;
-  trigger.addEventListener('click', () => {
+  function openLesson() {
     // Reopen the live school file each time so a closed lesson cannot retain
     // an older loaded copy or keep playing media in the background.
     frame.src = source;
@@ -74,7 +74,9 @@
     clearExpandedView();
     updateFullscreenButton();
     fitPlayer();
-  });
+  }
+  const launch = globalThis.CSRRoutes?.dialog(dialog, 'slides', openLesson, closeLesson) || openLesson;
+  trigger.addEventListener('click', launch);
   dialog.querySelector('.modal-close').addEventListener('click', closeLesson);
   dialog.addEventListener('close', () => { frame.removeAttribute('src'); leaveFullscreen(); });
   dialog.addEventListener('click', event => {

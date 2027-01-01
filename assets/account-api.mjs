@@ -39,12 +39,31 @@ export async function api(path, data) {
   if (hostname === 'localhost' || hostname === '127.0.0.1') base = 'http://' + hostname + ':8787';
   else if (location.origin !== 'https://csrevision.org.uk') throw new Error('unavailable');
   const post = data !== undefined;
-  const response = await fetch(base + path, {
-    credentials: 'include', method: post ? 'POST' : 'GET', cache: 'no-store',
-    referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(15000),
-    ...(post && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'unavailable');
+  const routes = globalThis.CSRRoutes;
+  const at = routes?.route();
+  let response, result;
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (at && post && !['/login', '/register', '/login/salt'].includes(path)) headers['X-CSR-Screen'] = at;
+    response = await fetch(base + path, {
+      credentials: 'include', method: post ? 'POST' : 'GET', cache: 'no-store',
+      referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(15000),
+      ...(post && { headers, body: JSON.stringify(data) })
+    });
+    result = await response.json();
+  } catch (error) {
+    const code = error.name === 'TimeoutError' ? 'TIMEOUT' : response ? 'INVALID_RESPONSE' : 'NETWORK';
+    routes?.failure(path, code, response?.status, at);
+    throw error;
+  }
+  if (!response.ok) {
+    if (!response.headers.has('X-CSR-Logged')) {
+      routes?.failure(path, result.error?.toUpperCase() || 'HTTP_ERROR', response.status, at);
+    }
+    if (response.status === 401) routes?.identify(null);
+    throw new Error(result.error || 'unavailable');
+  }
+  if (path === '/logout') routes?.identify(null);
+  if (path === '/session' || path === '/students/results') routes?.identify(response.headers.get('X-CSR-Visit'));
   return result;
 }

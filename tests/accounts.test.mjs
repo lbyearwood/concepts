@@ -20,6 +20,7 @@ function fixture(t) {
   sql.exec(readFileSync(new URL('../backend/migrations/0002_class_cards.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../backend/migrations/0003_student_editor.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../backend/migrations/0004_markbook.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../backend/migrations/0005_session_history.sql', import.meta.url), 'utf8'));
   function prepare(text, args = []) {
     const stmt = sql.prepare(text);
     return {
@@ -558,4 +559,102 @@ test('a student without a class has an empty results set', async t => {
   const response = await call('/students/results', undefined, pupil.cookie);
   assert.equal(response.status, 200);
   assert.deepEqual(response.body, { results: [] });
+});
+
+async function visitFor(call, cookie) {
+  const response = await call('/session', null, cookie);
+  return response.headers.get('x-csr-visit');
+}
+
+test('visit history is private, belongs to the signed cookie, and survives logout without any credentials', async t => {
+  const { call, sql } = fixture(t);
+  const first = await call('/register', post);
+  const second = await call('/register', { ...post, email: 'another@example.test' });
+  const visit = await visitFor(call, first.cookie);
+  assert.match(visit, /^[a-f0-9]{32}$/);
+  assert.notEqual(visit, await visitFor(call, second.cookie));
+  const data = { route: '/account.html', visit, email: 'ignored', userId: second.body.account.reference };
+  for (const path of ['/history/list', '/history/events']) {
+    assert.equal((await call(path, data)).status, 401);
+    assert.equal((await call(path, data, first.cookie, { headers: { Origin: 'https://elsewhere.test' } })).status, 403);
+  }
+  assert.equal((await call('/history/events', data, second.cookie)).status, 403);
+  assert.equal((await call('/history/events', data, first.cookie)).status, 200);
+  const error = { ...data, code: 'INVALID_CODE', status: 404, feature: '/classes/join' };
+  assert.equal((await call('/history/events', error, first.cookie)).status, 200);
+  assert.deepEqual((await call('/history/list', { id: first.body.account.reference }, second.cookie)).body.events, []);
+  await call('/logout', {}, first.cookie);
+  assert.equal((await call('/history/events', data, first.cookie)).status, 401);
+  const next = await call('/login', post);
+  const history = (await call('/history/list', {}, next.cookie)).body;
+  assert.notEqual(history.current, visit);
+  assert.deepEqual(history.events.map(e => [e.visit, e.route, e.code, e.status]), [
+    [visit, data.route, error.code, 404], [visit, data.route, null, null]
+  ]);
+  assert.ok(history.events.every(e => e.ended && e.ended >= e.started));
+  assert.equal((await call('/history/events', data, next.cookie)).status, 403);
+  const saved = sql.prepare('SELECT * FROM visit_sessions WHERE id=?').get(visit);
+  assert.equal(saved.user_id, first.body.account.reference);
+  const records = JSON.stringify([saved, history]);
+  for (const privateData of ['ignored', post.email, first.cookie.split('=')[1], post.key, 'token_hash']) {
+    assert.ok(!records.includes(privateData));
+  }
+  assert.ok(!JSON.stringify(history).includes(saved.user_id));
+  sql.prepare('DELETE FROM users WHERE id = ?').run(saved.user_id);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM visit_events').get().n, 0);
+});
+
+test('diagnostics reject arbitrary text, crafted routes and fake error codes, and page older events', async t => {
+  const { call, sql } = fixture(t);
+  const { cookie } = await call('/register', post);
+  const visit = await visitFor(call, cookie);
+  const track = e => call('/history/events', { route: '/account.html', visit, ...e }, cookie);
+  for (const e of [{ route: '/account.html?code=something' }, { route: '/students.html#student-email' },
+    { route: '/not-a-route' }, { route: '//example.test/account.html' }, { route: '/account.html?level=something' },
+    { code: post.email, feature: 'page' }, { feature: 'page', status: 101, code: 'HTTP_404' },
+    { feature: post.email, code: 'INVALID_RESPONSE' }, { status: 500 }]) {
+    assert.equal((await track(e)).status, 400);
+  }
+  assert.equal((await track({ route: '/404.html', feature: 'page', status: 404, code: 'HTTP_404' })).status, 200);
+  for (let i = 0; i < 25; i++) assert.equal((await track({})).status, 200);
+  const current = (await call('/history/list', {}, cookie)).body;
+  assert.equal(current.events.length, 25);
+  assert.equal(current.more, true);
+  const older = (await call('/history/list', { before: current.events.at(-1).id }, cookie)).body;
+  assert.equal(older.events.length, 1);
+  assert.equal(older.events[0].code, 'HTTP_404');
+  assert.equal(older.more, false);
+  sql.exec('UPDATE sessions SET expires_at = unixepoch() - 1');
+  assert.equal((await track({})).status, 401);
+  assert.equal((await call('/history/list', {}, cookie)).status, 401);
+});
+
+test('upgrading a populated account store begins history without signing out users', async t => {
+  const sql = new DatabaseSync(':memory:');
+  t.after(() => sql.close());
+  sql.exec(migration);
+  sql.exec("INSERT INTO users(id, first_name, surname, email, password_salt, password_verifier) VALUES ('abc','Demo','Test','demo@example.test','x','y')");
+  sql.exec("INSERT INTO sessions VALUES ('active','abc',unixepoch()+120),('old','abc',unixepoch()-120)");
+  sql.exec(readFileSync(new URL('../backend/migrations/0005_session_history.sql', import.meta.url), 'utf8'));
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM sessions').get().n, 2);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM visit_sessions').get().n, 1);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM visit_events').get().n, 0);
+  assert.ok(sql.prepare("SELECT visit_id FROM sessions WHERE token_hash = 'active'").get().visit_id);
+});
+
+test('Worker logs the actual failed feature and HTTP code with no request data and flags it for de-duplication', async t => {
+  const { call } = fixture(t);
+  const { cookie } = await call('/register', post);
+  const result = await call('/classes/join', { code: 'never-record-this' }, cookie, {
+    headers: { 'X-CSR-Screen': '/account.html' }
+  });
+  assert.equal(result.status, 404);
+  assert.equal(result.headers.get('x-csr-logged'), '1');
+  const { events } = (await call('/history/list', {}, cookie)).body;
+  assert.equal(events.length, 1);
+  assert.equal(events[0].route, '/account.html');
+  assert.equal(events[0].code, 'INVALID_CODE');
+  assert.equal(events[0].status, 404);
+  assert.equal(events[0].feature, '/classes/join');
+  assert.ok(!JSON.stringify(events).includes('never-record-this'));
 });

@@ -106,7 +106,17 @@
     }
     function hide() { panel.hidden = true; pager = null; }
     function reset() { answers.clear(); hide(); }
-    return { show, hide, reset, isCorrect, layout: () => pager?.layout(),
+    function resume(saved) {
+      if (!Array.isArray(saved)) return;
+      for (const entry of saved) {
+        if (!Array.isArray(entry) || typeof entry[0] !== 'string' || !Number.isInteger(entry[1])) continue;
+        const [id, index] = entry;
+        const colon = id.indexOf(':');
+        const question = checkpoints.get(id.slice(0, colon))?.get(id.slice(colon + 1));
+        if (question?.choices[index]) answers.set(id, index);
+      }
+    }
+    return { show, hide, reset, isCorrect, resume, snapshot: () => [...answers], layout: () => pager?.layout(),
       getPosition: () => pager?.getPosition(), restorePosition: position => pager?.restorePosition(position) };
   }
   const api = { checkAnswer, createTutor };

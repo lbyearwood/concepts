@@ -135,6 +135,9 @@
       soundToggle.dataset.typingActive = String(status.typingActive);
       soundToggle.dataset.activeEffects = String(status.activeEffects);
       soundToggle.dataset.soundError = status.errorKind;
+      if (!document.hidden && dialog.open && help.open && (status.errorKind || status.unavailable)) {
+        window.CSRRoutes.failure('tutorial', 'TUTOR_AUDIO');
+      }
       soundToggle.dataset.answerBuffersReady = String(status.answerBuffersReady);
       soundToggle.dataset.typingBufferReady = String(status.typingBufferReady);
       soundToggle.dataset.buffersReady = String(status.buffersReady);
@@ -143,7 +146,7 @@
   });
   const tutor = window.CSRTutorialTutor.createTutor(dialog.querySelector('.tutorial-tutor'), guides, {
     problems: allProblems,
-    onAnswer: correct => { refreshCheckpointControls(); void typingSound.answer(correct); }
+    onAnswer: correct => { refreshCheckpointControls(); publish(true); void typingSound.answer(correct); }
   });
   const { renderPython, renderCode } = window.CSRTutorialCodeStyle;
   let codePager = null, examPager = null;
@@ -185,6 +188,73 @@
     completion.update({problemId: problem.id, atEnd: state.frame === framesFor(problem).length - 1,
       allCorrect: checks.every(question => tutor.isCorrect(problem.id, question.id)),
       visible: help.open && dialog.open && !document.hidden, count: checks.length});
+  }
+  const routes = window.CSRRoutes;
+  const levels = { exam: 'exam', level1: 'easy', level2: 'medium', level3: 'hard' };
+  const pageTitle = document.title;
+  let restoring = false;
+  let depth = 0;
+  let leaving = false;
+  function publish(replace = false) {
+    if (restoring) return;
+    const url = new URL(location.pathname, location.origin);
+    const p = url.searchParams;
+    p.set('level', levels[state.collection]);
+    p.set('category', state.collection === 'exam' ? state.category : state.practiceCategory);
+    const problem = allProblems.find(item => item.id === state.problem);
+    document.title = problem ? problem.title + ' | CSRevision' : pageTitle;
+    if (problem) {
+      p.set('problem', problem.id);
+      const kind = dialog.dataset.tutorialView;
+      p.set('view', help.open ? (kind === 'question' ? 'check' : kind) : question.open ? 'question' : 'collapsed');
+      if (help.open) {
+        p.set('step', state.step + 1);
+        p.set('line', state.line + 1);
+        if (dialog.dataset.checkpoint) {
+          const checks = lineCheckpoints(guides.problems[problem.id].lines[state.line]);
+          p.set('check', 1 + checks.findIndex(item => item.question.id === dialog.dataset.checkpoint));
+        }
+      }
+      if (depth !== null && !replace && url.href !== location.href) depth++;
+    } else depth = 0;
+    // The address contains only a position. A pasted URL can never grant a pass.
+    // The current history entry alone can resume the same attempt on refresh.
+    routes.write(url, replace, problem ? { depth, answers: tutor.snapshot() } : {});
+  }
+
+  function restoreRoute(url, initial = false) {
+    restoring = true;
+    const params = url.searchParams;
+    const id = params.get('problem');
+    const problem = allProblems.find(item => item.id === id);
+    const level = Object.keys(levels).find(key => levels[key] === params.get('level'));
+    state.collection = problem ? problemCollection(problem) : level || 'exam';
+    const category = problem?.category || params.get('category');
+    if (state.collection === 'exam') state.category = categoryNames.has(category) ? category : 'traversal';
+    else state.practiceCategory = practiceNames.has(category) ? category : data.practiceCategories[0].id;
+    renderList();
+    if (problem) {
+      depth = history.state?.depth ?? null;
+      if (initial && performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+        tutor.resume(history.state?.answers);
+      }
+      const view = params.get('view') || 'question';
+      const guide = guides.problems[problem.id];
+      const line = Number(params.get('line')) - 1;
+      const check = guide?.lines[line] && lineCheckpoints(guide.lines[line])[Number(params.get('check')) - 1];
+      const show = ['code', 'explanation', 'prediction', 'check', 'review'].includes(view);
+      openTutorial(problem.id, null, {
+        line: Math.max(0, line), step: Math.max(0, Number(params.get('step')) - 1),
+        kind: view === 'check' ? 'question' : view, checkpoint: show ? check?.question.id : null,
+        questionOpen: !show && view !== 'collapsed', helpOpen: show, started: show
+      });
+    } else if (dialog.open) {
+      rememberProblem();
+      leaving = true;
+      dialog.close();
+    }
+    restoring = false;
+    if (!leaving) publish(true);
   }
   let launcher = null;
   const element = (tag, className, text) => {
@@ -332,6 +402,7 @@
     empty.hidden = problems.length > 0;
     empty.textContent = exam ? 'No problems in this section yet.' : 'No problems in this category yet.';
     document.querySelector('.problem-list-scroll').scrollTop = 0;
+    publish();
     document.querySelector('.problem-announcement').textContent = title + '. ' + problems.length + (problems.length === 1 ? ' problem.' : ' problems.');
   }
   function renderTypedCode(lines, animate) {
@@ -443,14 +514,15 @@
       body.scrollTop += help.getBoundingClientRect().top - body.getBoundingClientRect().top - parseFloat(getComputedStyle(body).paddingTop);
       if (activeText) keepCodeVisible(activeText);
     } else body.scrollTop = 0;
+    publish();
   }
-  function openTutorial(id, button) {
+  function openTutorial(id, button, requested) {
     const problem = allProblems.find(item => item.id === id);
     if (!problem) return;
     rememberProblem();
     typewriter.cancel(); typingSound.stop(); completion.stop(); tutor.hide();
     codePager = null; renderedView = null;
-    const saved = session.get(id);
+    const saved = requested ?? session.get(id);
     launcher = button || list.querySelector('[data-problem="' + id + '"]') || launcher;
     dialog.dataset.problem = problem.id;
     dialog.dataset.guided = String(isTypedTutorial(problem));
@@ -504,24 +576,29 @@
     renderStep(false);
     if (!dialog.open) dialog.showModal();
     refreshCompletion();
-    if (isTypedTutorial(problem)) void typingSound.unlock();
+    if (isTypedTutorial(problem) && !restoring) void typingSound.unlock();
     fitWorkspace();
     examPager?.restorePosition(saved?.examPage);
     restoreViewPages();
   }
   help.addEventListener('toggle', () => {
-    if (isSyncedToggle(help)) return;
-    if (!!guides.problems[state.problem] && help.open) question.open = false;
+    if (!dialog.open || isSyncedToggle(help)) return;
+    if (!!guides.problems[state.problem] && help.open) setDisclosure(question, false);
     footer.hidden = !help.open;
     if (state.problem && help.open) { const animate = !state.started; state.started = true; renderStep(animate); }
-    else { rememberViewPages(); typewriter.cancel(); typingSound.stop(); completion.stop(); tutor.hide(); refreshCompletion(); fitWorkspace(); }
+    else { rememberViewPages(); typewriter.cancel(); typingSound.stop(); completion.stop(); tutor.hide(); refreshCompletion(); fitWorkspace(); publish(); }
   });
   help.querySelector('summary').addEventListener('click', () => { if (!!guides.problems[state.problem] && !help.open) void typingSound.unlock(); });
   soundToggle.addEventListener('click', () => typingSound.setEnabled(!typingSound.enabled));
   document.addEventListener('visibilitychange', () => { if (document.hidden) { typingSound.stop(); completion.stop(); } });
   window.addEventListener('pagehide', typingSound.dispose);
   window.addEventListener('pagehide', completion.stop);
-  question.addEventListener('toggle', () => { if (isSyncedToggle(question)) return; if (!!guides.problems[state.problem] && question.open && help.open) help.open = false; fitWorkspace(); });
+  question.addEventListener('toggle', () => {
+    if (!dialog.open || isSyncedToggle(question)) return;
+    if (guides.problems[state.problem] && question.open && help.open) help.open = false;
+    else publish();
+    fitWorkspace();
+  });
   reducedMotion.addEventListener('change', () => { if (reducedMotion.matches) { typewriter.finish(); completion.stop(); } });
   compactView.addEventListener('change', () => {
     if (!guides.problems[state.problem]) return;
@@ -619,14 +696,19 @@
   });
   dialog.querySelector('.tutorial-close').addEventListener('click', () => requestClose('close-button'));
   dialog.addEventListener('close', () => {
+    if (dialog.open) { leaving = false; return; }
     typewriter.cancel();
     typingSound.stop();
     completion.reset();
-    tutor.reset();
-    session.clear(); viewPages.clear(); disclosureSync.clear(); renderedView = null;
+    if (!leaving) { tutor.reset(); session.clear(); viewPages.clear(); }
+    disclosureSync.clear(); renderedView = null;
     codePager = null; examPager = null;
     state.problem = null;
+    if (!leaving && depth > 0 && history.state?.depth === depth) history.go(-depth);
+    else publish(true);
+    leaving = false;
     if (launcher?.isConnected) launcher.focus();
   });
-  renderList();
+  routes.listen(url => restoreRoute(url));
+  restoreRoute(routes.read(), true);
 })();

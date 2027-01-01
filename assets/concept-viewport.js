@@ -3,7 +3,10 @@
   // Fluid course pages share the Keywords dialog without scaling their activity grid.
   const dialog = document.querySelector('.keywords-modal');
   const trigger = document.querySelector('.keywords-button');
-  trigger?.addEventListener('click', () => dialog.showModal());
+  if (trigger && dialog) {
+    const open = () => dialog.showModal();
+    trigger.addEventListener('click', globalThis.CSRRoutes?.dialog(dialog, 'keywords', open) || open);
+  }
   dialog?.querySelector('.modal-close').addEventListener('click', () => dialog.close());
   dialog?.addEventListener('click', event => {
     const box = dialog.getBoundingClientRect();

@@ -1,5 +1,6 @@
-import { api, newPassword } from './account-api.mjs?v=2';
+import { api, newPassword } from './account-api.mjs?v=3';
 
+const routes = window.CSRRoutes;
 const get = id => document.getElementById(id);
 const dialog = get('student-dialog');
 const edit = get('edit-student');
@@ -25,7 +26,10 @@ export function studentEditor({ run, feedback, loadMembers }) {
     reveal.textContent = 'Show';
   }
 
-  function close() {
+  const studentUrl = action => 'students.html#class/' + classId + '/student/' + current.id + '/' + action;
+
+  function close(clearRoute = true) {
+    if (current && clearRoute) routes.write('students.html#class/' + classId, true);
     dialog.close();
     current = classId = null;
     edit.reset();
@@ -51,7 +55,7 @@ export function studentEditor({ run, feedback, loadMembers }) {
       !(reset.open && password.value);
   }
 
-  function open(student, group) {
+  function open(student, group, action = 'edit') {
     feedback();
     current = student;
     classId = group;
@@ -62,8 +66,11 @@ export function studentEditor({ run, feedback, loadMembers }) {
     first.value = student.firstName;
     last.value = student.surname;
     address.value = student.email;
+    reset.open = action === 'password';
+    routes.write(studentUrl(action));
     refresh();
     dialog.showModal();
+    if (action === 'delete') askDelete();
   }
 
   for (const cancel of dialog.querySelectorAll('.cancel-change')) cancel.addEventListener('click', close);
@@ -82,9 +89,12 @@ export function studentEditor({ run, feedback, loadMembers }) {
   });
   reset.addEventListener('toggle', () => {
     if (!reset.open) clearPassword();
+    if (current && remove.hidden) routes.write(studentUrl(reset.open ? 'password' : 'edit'));
     refresh();
   });
-  get('ask-delete-student').addEventListener('click', () => {
+  get('ask-delete-student').addEventListener('click', askDelete);
+  function askDelete() {
+    routes.write(studentUrl('delete'));
     feedback();
     clearPassword();
     reset.open = false;
@@ -97,7 +107,7 @@ export function studentEditor({ run, feedback, loadMembers }) {
     confirmation.value = '';
     destroy.disabled = true;
     confirmation.focus();
-  });
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -121,5 +131,5 @@ export function studentEditor({ run, feedback, loadMembers }) {
   }
   edit.addEventListener('submit', submit);
   remove.addEventListener('submit', submit);
-  return { open, close };
+  return { open, close, refresh };
 }

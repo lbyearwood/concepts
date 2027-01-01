@@ -39,7 +39,7 @@ export async function currentUser(request, db) {
   const session = token(request);
   if (!session) return null;
   return db.prepare(
-    'SELECT u.id, u.first_name AS firstName, u.surname, u.email, u.is_teacher AS teacher, ' +
+    'SELECT u.id, u.first_name AS firstName, u.surname, u.email, u.is_teacher AS teacher, s.visit_id AS visitId, ' +
     'EXISTS(SELECT 1 FROM student_managers a WHERE a.user_id = u.id) AS managesStudents ' +
     'FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > unixepoch()'
   ).bind(await digest(session)).first();

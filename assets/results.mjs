@@ -1,6 +1,6 @@
-import { pageAccount } from './account-menu.mjs?v=4';
+import { pageAccount } from './account-menu.mjs?v=5';
 import { onSessionChange } from './account-session.mjs?v=1';
-import { api } from './account-api.mjs?v=2';
+import { api } from './account-api.mjs?v=3';
 import { activities, AVG, COUNT, topicScores, result, band } from './markbook-results.mjs?v=2';
 
 const icons = [
@@ -13,6 +13,7 @@ const icons = [
 ];
 const order = [5, 0, 1, 2, 3, 4];
 const labels = ['Slides', 'Quiz', 'Test', 'Crossword', 'Mix and Match', 'Shoot the answer'];
+const routes = window.CSRRoutes;
 const menu = pageAccount(document.querySelector('.home-account'));
 const chooser = document.querySelector('#unit');
 const sheet = document.querySelector('#topics');
@@ -122,6 +123,7 @@ sheet.addEventListener('click', (event) => {
   if (open) changePanel(open, false);
   open = wasOpen ? null : button;
   if (open) changePanel(open, true);
+  saveView();
   const rect = button.closest('.topic').getBoundingClientRect(),
     frame = sheet.getBoundingClientRect();
   if (rect.top < frame.top || rect.bottom > frame.bottom) sheet.scrollTop += rect.top - frame.top;
@@ -151,9 +153,7 @@ function setMessage(message, label = '', href = 'login.html') {
 
 async function getCourse() {
   if (course) return course;
-  const response = await fetch('data/gcse-course.json');
-  if (!response.ok) throw new Error('unavailable');
-  return (await response.json()).units;
+  return routes.loadCourse();
 }
 
 // The view keeps only navigation preferences on a hidden tab. Recheck the
@@ -170,6 +170,27 @@ function clearPrivateResults() {
   setMessage('Loading results…');
 }
 
+function saveView(replace = false) {
+  const url = new URL('results.html', location.href);
+  url.searchParams.set('unit', chooser.selectedIndex + 1);
+  if (open) url.searchParams.set('topic', [...sheet.querySelectorAll('.summary')].indexOf(open) + 1);
+  routes.write(url, replace);
+}
+
+function restoreView(url) {
+  if (!course || sheet.hidden) return;
+  const { index, topic } = routes.resultView(url, course);
+  chooser.selectedIndex = index;
+  showUnit();
+  if (topic >= 0) {
+    open = sheet.querySelectorAll('.summary')[topic];
+    changePanel(open, true);
+    open.scrollIntoView({ block: 'nearest' });
+  }
+  saveView(true);
+}
+routes.listen(restoreView);
+
 async function load() {
   if (document.hidden) return;
   const id = ++attempt;
@@ -185,12 +206,8 @@ async function load() {
     menu.update({ teacher: false });
     currentMarks = data.results;
     setMessage('');
-    showUnit();
-    if (savedTopic) {
-      open = document.getElementById(savedTopic)?.closest('.topic')?.querySelector('button.summary');
-      if (open) changePanel(open, true);
-    }
-    sheet.scrollTop = savedTop;
+    restoreView(routes.read());
+    if (savedTopic || savedTop) sheet.scrollTop = savedTop;
     savedTopic = null;
     savedTop = 0;
   } catch (error) {
@@ -211,7 +228,7 @@ onSessionChange(() => {
   if (course) chooser.selectedIndex = 0;
   load();
 });
-chooser.addEventListener('change', showUnit);
+chooser.addEventListener('change', () => { showUnit(); saveView(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearPrivateResults();
   else load();
