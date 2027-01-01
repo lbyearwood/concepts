@@ -383,7 +383,8 @@ def site_files():
     problems = exams['problems'] + read('practice-problems.json')['problems']
     routes = {
         'pages': sorted('/' + path for path in [*pages, 'results.html', 'markbook.html', 'history.html', '404.html',
-                                                   'forgot-password.html', 'reset-password.html']),
+                                                   'forgot-password.html', 'reset-password.html',
+                                                   'verify-email.html', 'resend-verification.html']),
         'lessons': sorted('/' + path for path, html in pages.items() if 'class="lesson-modal"' in html),
         'keywords': sorted('/' + path for path, html in pages.items() if 'class="keywords-button"' in html),
         'units': [len(unit['topics']) for unit in units],

@@ -2,8 +2,8 @@ import { openClassKey, readCode, sealCode } from './class-codes.mjs';
 
 const utf8 = new TextEncoder();
 const hex = bytes => Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('');
-const randomHex = size => hex(crypto.getRandomValues(new Uint8Array(size)));
-const digest = async text => hex(await crypto.subtle.digest('SHA-256', utf8.encode(text)));
+export const randomHex = size => hex(crypto.getRandomValues(new Uint8Array(size)));
+export const digest = async text => hex(await crypto.subtle.digest('SHA-256', utf8.encode(text)));
 const sessionCookie = '__Host-csr';
 const duration = 12 * 60 * 60;
 const cookie = (value, seconds) => sessionCookie + '=' + value +
@@ -41,7 +41,8 @@ export async function currentUser(request, db) {
   return db.prepare(
     'SELECT u.id, u.first_name AS firstName, u.surname, u.email, u.is_teacher AS teacher, s.visit_id AS visitId, ' +
     'EXISTS(SELECT 1 FROM student_managers a WHERE a.user_id = u.id) AS managesStudents ' +
-    'FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > unixepoch()'
+    'FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > unixepoch() ' +
+    'AND NOT EXISTS (SELECT 1 FROM pending_verification p WHERE p.user_id = u.id AND p.freeze_at <= unixepoch())'
   ).bind(await digest(session)).first();
 }
 
@@ -158,7 +159,8 @@ export async function authenticate(request, env, data, register) {
     // Recheck both the password and lock inside the session-creation transaction.
     db.prepare('INSERT INTO sessions(token_hash, user_id, expires_at) SELECT ?, id, unixepoch() + ? FROM users ' +
       'WHERE id = ? AND email = ? AND (? IS NULL OR password_verifier = ?) AND NOT EXISTS ' +
-      '(SELECT 1 FROM signin_attempts WHERE identity = ? AND locked_until > unixepoch())')
+      '(SELECT 1 FROM signin_attempts WHERE identity = ? AND locked_until > unixepoch()) AND NOT EXISTS ' +
+      '(SELECT 1 FROM pending_verification p WHERE p.user_id = users.id AND p.freeze_at <= unixepoch())')
       .bind(sessionHash, duration, user.id, email, user.password_verifier ?? null, user.password_verifier ?? null,
         register ? null : identity),
     db.prepare('DELETE FROM signin_attempts WHERE identity = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)')
@@ -171,6 +173,10 @@ export async function authenticate(request, env, data, register) {
   const [, created] = await db.batch(statements);
   if ((created.meta ?? created).changes === 0) {
     requireUnlocked(await attempts(db, identity));
+    // Only disclose a freeze to someone who supplied the correct password.
+    const pending = await db.prepare('SELECT delete_at FROM pending_verification ' +
+      'WHERE user_id = ? AND freeze_at <= unixepoch() AND delete_at > unixepoch()').bind(user.id).first();
+    if (pending) throw new Problem(403, 'verification_required', { deleteAt: pending.delete_at });
     throw new Problem(401, 'invalid_login');
   }
   return { user, cookie: cookie(session, duration) };
@@ -187,6 +193,7 @@ async function sendReset(env, email) {
     db.prepare("DELETE FROM reset_budget WHERE day < date('now')"),
     db.prepare(
       'INSERT INTO password_resets(token_hash, user_id) SELECT ?, id FROM users u WHERE email = ? ' +
+      'AND NOT EXISTS (SELECT 1 FROM pending_verification p WHERE p.user_id = u.id AND p.delete_at <= unixepoch()) ' +
       "AND COALESCE((SELECT messages FROM reset_budget WHERE day = date('now')), 0) < 90 " +
       'AND NOT EXISTS (SELECT 1 FROM password_resets WHERE user_id = u.id AND issued_at > unixepoch() - 60) ' +
       'AND (SELECT count(*) FROM password_resets WHERE user_id = u.id) < 3'
@@ -229,7 +236,8 @@ export async function resetPassword(env, data) {
   // request, email change or teacher reset cannot reuse it.
   const [changed] = await db.batch([
     db.prepare('UPDATE users SET login_salt = ?, password_salt = ?, password_verifier = ?, ' +
-      'student_version = student_version + 1 WHERE id = ? AND EXISTS (SELECT 1 FROM password_resets ' +
+      'student_version = student_version + 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM pending_verification ' +
+      'WHERE user_id = users.id AND delete_at <= unixepoch()) AND EXISTS (SELECT 1 FROM password_resets ' +
       'WHERE user_id = users.id AND token_hash = ? AND expires_at > unixepoch())')
       .bind(data.salt, salt, stored, row.id, hash),
     db.prepare('DELETE FROM signin_attempts WHERE identity = ? AND EXISTS ' +
@@ -247,6 +255,11 @@ export async function profile(db, user) {
   ).bind(user.id).all();
   const result = { reference: user.id, firstName: user.firstName, surname: user.surname, email: user.email,
     teacher: !!user.teacher, classes: classes.results };
+  if (!user.teacher) {
+    const pending = await db.prepare('SELECT freeze_at AS freezeAt, delete_at AS deleteAt ' +
+      'FROM pending_verification WHERE user_id = ?').bind(user.id).first();
+    if (pending) result.verification = { freezeAt: pending.freezeAt, deleteAt: pending.deleteAt };
+  }
   if (user.teacher) {
     result.owned = (await db.prepare(
       'SELECT id, name FROM classes WHERE owner_id = ? AND active = 1 ORDER BY name COLLATE NOCASE'
@@ -284,7 +297,7 @@ const managedStudent = 'id = ? AND is_teacher = 0 AND student_version = ? ' +
   'WHERE m.user_id = users.id AND c.id = ? AND c.active = 1 AND c.owner_id = ? AND t.is_teacher = 1) ' +
   'AND NOT EXISTS (SELECT 1 FROM classes owned WHERE owned.owner_id = users.id)';
 
-export async function changeStudent(env, user, path, data) {
+export async function changeStudent(env, user, path, data, addressChanged) {
   if (!user.teacher || !user.managesStudents) throw new Problem(403, 'forbidden');
   if (typeof data.studentId !== 'string' || typeof data.classId !== 'string' ||
       !Number.isSafeInteger(data.version) || data.version < 0) throw new Problem(400, 'invalid_request');
@@ -321,6 +334,7 @@ export async function changeStudent(env, user, path, data) {
     const exists = await db.prepare('SELECT 1 FROM users WHERE email = ? AND id <> ?').bind(email, data.studentId).first();
     throw new Problem(409, exists ? 'email_taken' : 'student_changed');
   }
+  if (email !== student.email) addressChanged(email, data.studentId);
   return { saved: true };
 }
 
@@ -424,6 +438,7 @@ export async function saveActivityResult(db, userId, { topic, activity, score, t
     SELECT m.user_id, m.class_id, ?, ?, ?, ?, ?
     FROM memberships m JOIN classes c ON m.class_id = c.id JOIN users u ON u.id = m.user_id
     WHERE m.user_id = ? AND c.active = 1 AND u.is_teacher = 0 AND m.joined_at * 1000 <= ?
+      AND NOT EXISTS (SELECT 1 FROM pending_verification p WHERE p.user_id = u.id AND p.freeze_at <= unixepoch())
     ON CONFLICT (class_id, user_id, topic, activity) DO UPDATE SET
       score = excluded.score, total = excluded.total, completed_at = excluded.completed_at
     WHERE excluded.completed_at > activity_results.completed_at

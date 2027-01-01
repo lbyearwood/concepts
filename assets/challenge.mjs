@@ -45,7 +45,8 @@ export function challengeControl(action, update) {
       try {
         widgetId = window.turnstile.render(widget, {
           sitekey: '0x4AAAAAAHMvvPx2bqgH8WCF',
-          action, theme: 'light', size: compact ? 'compact' : 'flexible',
+          action: typeof action === 'function' ? action() : action,
+          theme: 'light', size: compact ? 'compact' : 'flexible',
           'response-field': false, 'refresh-expired': 'auto',
           'before-interactive-callback'() { if (current === generation) clearTimeout(stale); },
           callback(value) {

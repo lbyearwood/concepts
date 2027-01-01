@@ -7,7 +7,7 @@ const failureCodes = new Set([
   'SCRIPT_LOAD', 'STYLE_LOAD', 'IMAGE_LOAD', 'FRAME_LOAD', 'SCRIPT_ERROR', 'PROMISE_ERROR',
   'HTTP_404', 'HTTP_ERROR', 'NETWORK', 'TIMEOUT', 'INVALID_RESPONSE', 'COURSE_LOAD', 'SLIDE_LOAD',
   'CLIPBOARD', 'TUTOR_AUDIO', 'SESSION_COOKIE', 'UNKNOWN_ROUTE',
-  'CAPTCHA_FAILED', 'INVALID_RESET', 'LOGIN_LOCKED', 'RESET_DELIVERY_FAILED',
+  'VERIFICATION_REQUIRED', 'INVALID_VERIFICATION', 'CAPTCHA_FAILED', 'INVALID_RESET', 'LOGIN_LOCKED', 'RESET_DELIVERY_FAILED',
   'INVALID_EMAIL', 'SLOW_DOWN', 'INVALID_REQUEST', 'INVALID_NAME', 'REGISTRATION_FAILED',
   'INVALID_LOGIN', 'FORBIDDEN', 'STUDENT_CHANGED', 'CONFIRM_EMAIL', 'INVALID_PASSWORD',
   'PASSWORD_NEEDED', 'INVALID_CLASS_NAME', 'NO_CLASS', 'INVALID_UNIT', 'CLASS_NAME_CHANGED',
@@ -15,7 +15,7 @@ const failureCodes = new Set([
 ]);
 const features = new Set([
   'page', 'script', 'style', 'image', 'slides', 'tutorial', 'course', 'clipboard', 'account',
-  '/history/list', '/session', '/logout', '/login', '/login/salt', '/register', '/password/forgot', '/password/reset', '/classes', '/classes/join',
+  '/history/list', '/session', '/logout', '/login', '/login/salt', '/register', '/email/request', '/email/verify', '/password/forgot', '/password/reset', '/classes', '/classes/join',
   '/classes/cards', '/classes/code', '/classes/add', '/classes/members', '/classes/markbook',
   '/classes/rename', '/classes/delete', '/students/save', '/students/delete', '/students/results'
 ]);

@@ -12,11 +12,42 @@ retry. An email is a unique, case-insensitive username. Mailbox ownership is
 unverified at registration. Keep each account’s email current because its
 mailbox controls password recovery.
 
+## Student email verification
+
+The Worker sends a confirmation link after registration. Students have 30 days
+from registration to verify the current address. The account page shows the
+freeze and deletion deadlines in UK time. Both run from the same database
+timestamp. Password resets and replacement links never extend either deadline.
+
+At 30 days, sign-in and existing student sessions stop working. The student
+can still request a link at `/resend-verification.html`. Signing in with the
+correct password also shows this route and the deletion date. The email opens
+`/verify-email.html`. Only selecting **Verify email** consumes the link.
+Verification during the freeze preserves classes and scores and requires a
+fresh sign-in. After 60 days without verification, the Worker refuses any
+remaining links. Its five-minute schedule deletes up to 100 overdue students
+per run along with dependent sessions, history, memberships and results.
+
+Migration 0007 leaves the 15 original fictional classroom accounts outside the
+deadline. Their verification dates stay empty. This exception belongs to the
+existing accounts. A new account with a test address follows the deadlines
+even though a .test mailbox cannot receive mail. Teachers are outside the
+student policy. Check aggregate counts before and after applying the migration.
+Never advance the clock or create test accounts in production to test deletion.
+
+A changed address invalidates previous links. It triggers a new verification
+period for a previously verified student. Correcting an unverified address
+keeps the original deadline. D1 stores only token digests. Outstanding links
+expire within 24 hours or at the deletion deadline, whichever comes first.
+One successful confirmation revokes every remaining link. The sender allows
+one new verification link per minute and five active links per student.
+
 ## Sign-in and password recovery
 
-Cloudflare Turnstile protects sign-in and reset requests. The Worker verifies
+Cloudflare Turnstile protects registration, sign-in, verification requests and
+password recovery. The Worker verifies
 the hostname, action and single-use response with Cloudflare before checking a
-password or requesting email. Registration is unchanged. Four consecutive
+password or requesting email. Four consecutive
 incorrect passwords show a final-attempt warning. The fifth locks the address
 for ten minutes across devices. An expired lock, successful sign-in or completed
 self-service reset clears the count. Invalid challenges never spend attempts.
@@ -30,8 +61,9 @@ Opening the link does not change credentials. Saving a new password revokes
 every session and invalidates outstanding links. A teacher’s password or
 email change also invalidates the links.
 
-The Worker sends at most one link per minute and allows up to three outstanding
-links per account. The site caps reset mail at 90 requests issued per UTC day.
+The Worker sends at most one reset link per minute and allows up to three
+outstanding reset links per account. Password resets and verification share a
+limit of 90 messages issued per UTC day.
 Check Cloudflare Email Sending for aggregate delivery and suppression status.
 Use a test inbox and Turnstile test keys only in isolated local previews.
 Never replace the production key with a test key.
@@ -231,7 +263,8 @@ and preview URLs disabled. No changes to the main or www records are needed.
 
 Keep `TURNSTILE_SECRET` encrypted in the Worker, matched to the public widget
 in `assets/challenge.mjs` for `csrevision.org.uk`. The `EMAIL` binding is restricted
-to the configured sender. Apply migrations through 0006 before deploying the Worker. Verify `GET /health`, the
+to the configured sender. Apply migrations through 0007 before deploying the Worker.
+Confirm its five-minute cleanup schedule. Verify `GET /health`, the
 unauthenticated session and rejection of unauthenticated changes, including
 `/students/save` and `/students/delete`, over HTTPS. Publish the matching client by the
 repository's normal main-branch Pages workflow. Check the served revision,

@@ -13,9 +13,9 @@ const post = { firstName: 'Asha', surname: 'Stone', email: 'student@example.test
 
 // Use the real migration and SQL statements against an isolated SQLite database.
 // Expose only the part of the D1 API used by the Worker.
-function fixture(t) {
+function fixture(t, beforeVerification) {
   const sql = new DatabaseSync(':memory:');
-  t.after(() => sql.close());
+  t.after(async () => { await flush(); sql.close(); });
   sql.exec('PRAGMA foreign_keys=ON');
   sql.exec(migration);
   sql.exec(readFileSync(new URL('../backend/migrations/0002_class_cards.sql', import.meta.url), 'utf8'));
@@ -23,6 +23,8 @@ function fixture(t) {
   sql.exec(readFileSync(new URL('../backend/migrations/0004_markbook.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../backend/migrations/0005_session_history.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../backend/migrations/0006_signin.sql', import.meta.url), 'utf8'));
+  beforeVerification?.(sql);
+  sql.exec(readFileSync(new URL('../backend/migrations/0007_student_verification.sql', import.meta.url), 'utf8'));
   const sent = [];
   const pending = [];
   const ctx = { waitUntil: job => pending.push(job) };
@@ -66,9 +68,9 @@ function fixture(t) {
     EMAIL: { send: async message => sent.push(message) }, TURNSTILE_SECRET: 'fixture-only',
     NETWORK_LIMIT: allow, ACCOUNT_LIMIT: allow };
   async function call(path, body, cookie = '', options = {}) {
-    if (body && ['/login', '/password/forgot'].includes(path)) {
-      body = { challenge: (path === '/login' ? 'login.' : 'recovery.') + crypto.randomUUID(), ...body };
-    }
+    const action = { '/login': 'login', '/register': 'register', '/password/forgot': 'recovery',
+      '/email/request': 'verification' }[path];
+    if (body && action) body = { challenge: action + '.' + crypto.randomUUID(), ...body };
     const headers = {
       Origin: site, Cookie: cookie, 'Content-Type': 'application/json',
       ...options.headers
@@ -96,7 +98,8 @@ test('registration stores the profile and a verifier, never a raw key or session
   const key = await loginKey('STUDENT@example.test', 'fictional student phrase');
   const created = await call('/register', { ...post, key, email: ' STUDENT@example.test ', teacher: true });
   assert.equal(created.status, 200);
-  const { reference, ...profile } = created.body.account;
+  const { reference, verification, ...profile } = created.body.account;
+  assert.equal(verification.deleteAt - verification.freezeAt, 30 * 86400);
   assert.deepEqual(profile, { firstName: 'Asha', surname: 'Stone', email: post.email, teacher: false, classes: [] });
   assert.equal(created.body.failedCode, false);
   const row = sql.prepare('SELECT * FROM users').get();
@@ -875,4 +878,250 @@ test('Turnstile invalidates old tokens when compact mode changes or the sign-in 
   rendered[1].callback('stale');
   assert.equal(widget.active, false);
   assert.equal(widget.token, '');
+});
+
+const oneDay = 86400;
+const receivingStudent = { ...post, email: 'pupil@example.org' };
+const mailToken = message => message.text.split('#')[1].slice(0, 64);
+function ageStudent(sql, id, seconds) {
+  sql.prepare('UPDATE users SET verification_started_at = unixepoch() - ? WHERE id = ?').run(seconds, id);
+}
+
+test('only confirmed sign-up sends a single-use verification link, never in a response or stored in clear', async t => {
+  const { call, sent, flush, sql } = fixture(t);
+  const { email } = receivingStudent;
+  assert.equal((await call('/register', { ...receivingStudent, challenge: undefined })).body.error, 'captcha_failed');
+  assert.equal((await call('/email/request', { email, challenge: 'login.invalid' })).body.error, 'captcha_failed');
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM users').get().n, 0);
+  const signup = await call('/register', { ...receivingStudent, email_verified_at: 1, verification_started_at: null });
+  await flush();
+  const account = signup.body.account;
+  const row = sql.prepare('SELECT * FROM users').get();
+  assert.equal(row.email_verified_at, null);
+  assert.equal(row.verification_started_at, row.created_at);
+  assert.deepEqual(account.verification, { freezeAt: row.created_at + 30 * oneDay, deleteAt: row.created_at + 60 * oneDay });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, email);
+  assert.equal(sent[0].from, 'no-reply@csrevision.uk');
+  assert.ok(sent[0].text.includes(site + '/verify-email.html#'));
+  const token = mailToken(sent[0]);
+  assert.match(token, /^[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify(signup.body).includes(token));
+  const link = sql.prepare('SELECT * FROM verification_links').get();
+  assert.notEqual(link.token_hash, token);
+  assert.equal(link.expires_at - link.issued_at, oneDay);
+  assert.equal((await call('/email/verify', null)).status, 405);
+  assert.equal((await call('/password/reset', { token, key: post.key, salt: 'c'.repeat(32) })).body.error, 'invalid_reset');
+  const generic = await call('/email/request', { email: 'unknown@example.org' });
+  assert.deepEqual((await call('/email/request', { email })).body, generic.body);
+  assert.deepEqual(generic.body, { accepted: true });
+  await flush();
+  assert.equal(sent.length, 1);
+  sql.exec('UPDATE verification_links SET issued_at=issued_at-65');
+  await call('/email/request', { email });
+  await flush();
+  assert.equal(sent.length, 2);
+  const twice = await Promise.all([call('/email/verify', { token }), call('/email/verify', { token })]);
+  assert.deepEqual(twice.map(x => x.status).sort(), [200, 400]);
+  assert.equal(twice.find(x => x.status === 200).cookie, undefined);
+  assert.equal(sql.prepare('SELECT count(*) n FROM verification_links').get().n, 0);
+  assert.equal((await call('/email/verify', { token: mailToken(sent[1]) })).body.error, 'invalid_verification');
+  assert.equal((await call('/session', null, signup.cookie)).body.account.verification, undefined);
+  assert.deepEqual((await call('/email/request', { email })).body, generic.body);
+  await flush();
+  assert.equal(sent.length, 2);
+});
+
+test('day 30 blocks existing sessions and new logins but verification restores classes and results', async t => {
+  const { call, sql, env, sent, flush, teacher } = fixture(t);
+  const owner = await teacher();
+  const group = (await call('/classes', { name: '10 Computing' }, owner)).body;
+  const pupil = await call('/register', { ...receivingStudent, code: group.code });
+  await flush();
+  const id = pupil.body.account.reference;
+  const mark = { topic: '1.1', activity: 'quiz', score: 5, total: 6, completedAt: Date.now() };
+  await saveActivityResult(env.DB, id, mark);
+  ageStudent(sql, id, 30 * oneDay - 60);
+  assert.equal((await call('/session', null, pupil.cookie)).body.account.reference, id);
+  assert.equal((await call('/login', receivingStudent)).status, 200);
+  ageStudent(sql, id, 30 * oneDay);
+  assert.equal((await call('/session', null, pupil.cookie)).body.account, null);
+  assert.equal((await call('/classes/join', { code: group.code }, pupil.cookie)).status, 401);
+  assert.equal((await call('/students/results', null, pupil.cookie)).status, 401);
+  assert.equal((await call('/history/events', {}, pupil.cookie)).status, 401);
+  await saveActivityResult(env.DB, id, { ...mark, score: 1, completedAt: Date.now() + 1000 });
+  assert.equal((await call('/login', { ...receivingStudent, key: '1'.repeat(64) })).status, 401);
+  const frozen = await call('/login', receivingStudent);
+  assert.equal(frozen.status, 403);
+  assert.equal(frozen.body.error, 'verification_required');
+  assert.equal(frozen.body.deleteAt, sql.prepare('SELECT delete_at FROM pending_verification').get().delete_at);
+  assert.equal(frozen.cookie, undefined);
+  sql.exec('UPDATE verification_links SET issued_at=issued_at-65, expires_at=unixepoch()');
+  assert.equal((await call('/email/verify', { token: mailToken(sent[0]) })).status, 400);
+  await call('/email/request', { email: receivingStudent.email });
+  await flush();
+  assert.equal(sent.length, 2);
+  assert.match(sent[1].text, /unfreeze/);
+  assert.equal((await call('/email/verify', { token: mailToken(sent[1]) })).status, 200);
+  assert.equal((await call('/session', null, pupil.cookie)).body.account, null);
+  const active = await call('/login', receivingStudent);
+  assert.equal(active.status, 200);
+  assert.deepEqual(active.body.account.classes, [{ id: group.id, name: group.name }]);
+  assert.equal((await call('/students/results', null, active.cookie)).body.results[0].score, 5);
+  ageStudent(sql, id, 61 * oneDay);
+  await worker.scheduled({}, env);
+  assert.equal((await call('/session', null, active.cookie)).body.account.reference, id);
+});
+
+test('the 60-day cutoff prevents late verification and deletes only the due student and dependent data', async t => {
+  const { call, sql, env, teacher, sent, flush } = fixture(t);
+  const owner = await teacher();
+  const group = (await call('/classes', { name: '10 Computing' }, owner)).body;
+  const pupil = await call('/register', { ...receivingStudent, code: group.code });
+  const id = pupil.body.account.reference;
+  const other = await call('/register', { ...post, code: group.code });
+  await flush();
+  await saveActivityResult(env.DB, id, { topic: '1.2', activity: 'test', score: 5, total: 7, completedAt: Date.now() });
+  sql.prepare("INSERT INTO visit_events(visit_id,route) SELECT visit_id,'/account.html' FROM sessions WHERE user_id=?").run(id);
+  ageStudent(sql, id, 60 * oneDay - 180);
+  ageStudent(sql, other.body.account.reference, 60 * oneDay - 60);
+  sql.exec('UPDATE verification_links SET issued_at = issued_at - 75');
+  await call('/email/request', { email: receivingStudent.email });
+  await flush();
+  const deletion = sql.prepare('SELECT delete_at FROM pending_verification WHERE user_id=?').get(id).delete_at;
+  assert.equal(sql.prepare('SELECT min(expires_at) AS expiry FROM verification_links').get().expiry, deletion);
+  await worker.scheduled({}, env);
+  assert.equal(sql.prepare('SELECT count(*) n FROM users').get().n, 3);
+  assert.equal(sql.prepare('SELECT count(*) n FROM sessions').get().n, 1);
+  assert.equal(sql.prepare('SELECT count(*) n FROM visit_events').get().n, 1);
+  ageStudent(sql, id, 60 * oneDay);
+  assert.equal((await call('/email/verify', { token: mailToken(sent.at(-1)) })).body.error, 'invalid_verification');
+  assert.equal((await call('/login', receivingStudent)).status, 401);
+  await call('/email/request', { email: receivingStudent.email });
+  await flush();
+  assert.equal(sent.length, 2);
+  await worker.scheduled({}, env);
+  await worker.scheduled({}, env);
+  assert.equal(sql.prepare('SELECT count(*) n FROM users').get().n, 2);
+  assert.equal(sql.prepare('SELECT user_id FROM memberships').get().user_id, other.body.account.reference);
+  assert.ok((await call('/session', null, owner)).body.account.teacher);
+  for (const table of ['users', 'memberships', 'sessions', 'visit_sessions', 'verification_links', 'activity_results']) {
+    assert.equal(sql.prepare('SELECT count(*) n FROM ' + table + ' WHERE ' +
+      (table === 'users' ? 'id' : 'user_id') + '=?').get(id).n, 0);
+  }
+  assert.equal(sql.prepare('SELECT count(*) n FROM visit_events').get().n, 0);
+  assert.deepEqual(sql.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
+test('migration exempts just the original 15 test pupils, never future students on the same domain', async t => {
+  const { sql, env, call } = fixture(t, db => {
+    const add = db.prepare('INSERT INTO users(id,first_name,surname,email,password_salt,password_verifier,is_teacher,created_at) VALUES(?,?,?,?,?,?,?,?)');
+    add.run('staff','Test','Teacher','staff@school.test','salt','verifier',1,1798753621);
+    db.exec("INSERT INTO classes(id,owner_id,name,code_hash) VALUES('class','staff','2026 Computer Science','fixture')");
+    for (let i = 0; i < 17; i++) {
+      const id = 'child' + i;
+      add.run(id,'Test','Student',id + '@school.test','salt','verifier',0,i === 16 ? 1798753626 : 1798753621 + i % 5);
+      if (i !== 15) db.prepare("INSERT INTO memberships(user_id,class_id) VALUES(?,'class')").run(id);
+    }
+  });
+  const count = query => sql.prepare('SELECT count(*) n FROM users WHERE ' + query).get().n;
+  assert.equal(count('verification_started_at IS NULL AND is_teacher=0'), 15);
+  sql.exec("UPDATE users SET email='relabelled@school.test' WHERE id='child0'");
+  assert.equal(count('email_verified_at IS NOT NULL'), 0);
+  assert.equal(count('verification_started_at IS NOT NULL'), 2);
+  const later = await call('/register', { ...post, email: 'later@school.test', verification_started_at: null });
+  assert.ok(later.body.account.verification);
+  sql.exec('UPDATE users SET verification_started_at=unixepoch()-61*86400 WHERE verification_started_at IS NOT NULL');
+  await worker.scheduled({}, env);
+  assert.equal(count('is_teacher=0'), 15);
+  assert.equal(count('is_teacher=1'), 1);
+  assert.equal(sql.prepare('SELECT count(*) n FROM memberships').get().n, 15);
+  assert.ok((await call('/register', { ...post, email: 'later@school.test' })).body.account.verification);
+});
+
+test('address corrections invalidate stale links without extending deadlines, and a verified address must be reconfirmed if changed', async t => {
+  const { sql, call, sent, flush, teacher } = fixture(t);
+  const owner = await teacher();
+  sql.exec('INSERT INTO student_managers(user_id) SELECT id FROM users WHERE is_teacher=1');
+  const group = (await call('/classes', { name: '10 Computing' }, owner)).body;
+  const student = await call('/register', { ...receivingStudent, salt: 'c'.repeat(32), code: group.code });
+  await flush();
+  const studentId = student.body.account.reference;
+  const save = (email, version) => call('/students/save', {
+    firstName: 'Asha', surname: 'Stone', classId: group.id, studentId, version, email
+  }, owner);
+  const state = () => sql.prepare('SELECT verification_started_at AS start, email_verified_at AS verified FROM users WHERE id=?').get(studentId);
+  ageStudent(sql, studentId, 32 * oneDay);
+  const before = state();
+  assert.equal((await save('new@example.org', 0)).status, 200);
+  await flush();
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].to, 'new@example.org');
+  assert.deepEqual(state(), before);
+  assert.equal((await call('/email/verify', { token: mailToken(sent[0]) })).status, 400);
+  assert.equal((await call('/email/verify', { token: mailToken(sent[1]) })).status, 200);
+  assert.ok(state().verified);
+  assert.equal((await save('new@example.org', 1)).status, 200);
+  assert.ok(state().verified);
+  assert.equal((await save('third@example.org', 2)).status, 200);
+  await flush();
+  assert.equal(sent.length, 3);
+  assert.equal(state().verified, null);
+  assert.ok(state().start > before.start);
+});
+
+test('a password reset does not verify the student, unfreeze the account or buy extra time', async t => {
+  const { sql, call, flush, sent } = fixture(t);
+  const { email } = receivingStudent;
+  const student = await call('/register', receivingStudent);
+  await flush();
+  ageStudent(sql, student.body.account.reference, 35 * oneDay);
+  const status = () => sql.prepare('SELECT * FROM pending_verification').get();
+  const deadline = status();
+  await call('/password/forgot', { email });
+  await flush();
+  const token = mailToken(sent[1]);
+  assert.equal((await call('/email/verify', { token })).status, 400);
+  const password = { key: '1'.repeat(64), salt: 'f'.repeat(32) };
+  assert.equal((await call('/password/reset', { token, ...password })).status, 200);
+  assert.deepEqual(status(), deadline);
+  assert.equal((await call('/login', { email, ...password })).body.error, 'verification_required');
+  assert.equal((await call('/email/verify', { token: mailToken(sent[0]) })).status, 200);
+  assert.equal((await call('/login', { email, ...password })).status, 200);
+});
+
+test('failed verification mail can be retried and shares the transactional mail cap', async t => {
+  const { env, call, sql, sent, flush } = fixture(t);
+  const logged = [];
+  t.mock.method(console, 'error', (...args) => logged.push(...args));
+  const deliver = env.EMAIL.send;
+  env.EMAIL.send = async () => { throw Error('private mail service response'); };
+  assert.equal((await call('/register', receivingStudent)).status, 200);
+  await flush();
+  assert.deepEqual(logged, ['VERIFICATION_DELIVERY_FAILED']);
+  assert.equal(sql.prepare('SELECT count(*) n FROM verification_links').get().n, 0);
+  env.EMAIL.send = deliver;
+  sql.exec('UPDATE reset_budget SET messages=89');
+  await call('/email/request', { email: receivingStudent.email });
+  await flush();
+  sql.exec('UPDATE verification_links SET issued_at=issued_at-90');
+  await call('/email/request', { email: receivingStudent.email });
+  await call('/password/forgot', { email: receivingStudent.email });
+  await flush();
+  assert.equal(sent.length, 1);
+  assert.equal(sql.prepare('SELECT messages FROM reset_budget').get().messages, 90);
+});
+
+test('verification pages strip tokens before routing and wait for explicit confirmation', () => {
+  const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+  const html = read('verify-email.html');
+  assert.ok(html.indexOf('assets/verify-email.js') < html.indexOf('assets/routes.js'));
+  assert.ok(html.includes('content="no-referrer"'));
+  assert.ok(html.includes("form-action 'none'"));
+  assert.doesNotMatch(html, /challenges\.cloudflare\.com/);
+  assert.match(read('resend-verification.html'), /challenges\.cloudflare\.com/);
+  const script = read('assets/verify-email.js');
+  assert.match(script, /history\.replaceState\(null, '', location\.pathname\)/);
+  assert.ok(script.indexOf("addEventListener('submit'") < script.indexOf("api('/email/verify'"));
+  assert.doesNotMatch(script, /sessionStorage|localStorage|console\./);
 });

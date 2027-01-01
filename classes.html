@@ -12,16 +12,16 @@
   <link rel="stylesheet" href="assets/colour-block.css?v=2">
   <link rel="stylesheet" href="assets/homepage.css?v=4">
   <link rel="stylesheet" href="assets/account-menu.css?v=1">
-  <link rel="stylesheet" href="assets/login.css?v=6">
+  <link rel="stylesheet" href="assets/login.css?v=7">
   <link rel="stylesheet" href="assets/teacher.css?v=4">
   <link rel="modulepreload" href="assets/account-api.mjs?v=3">
-  <link rel="modulepreload" href="assets/account-api.mjs?v=4">
-  <link rel="modulepreload" href="assets/challenge.mjs?v=1">
+  <link rel="modulepreload" href="assets/account-api.mjs?v=5">
+  <link rel="modulepreload" href="assets/challenge.mjs?v=2">
   <link rel="modulepreload" href="assets/account-menu.mjs?v=5">
   <link rel="modulepreload" href="assets/account-session.mjs?v=1">
   <link rel="modulepreload" href="assets/teacher.mjs?v=4">
   <link rel="modulepreload" href="assets/student-editor.mjs?v=2">
-  <script type="module" src="assets/account.mjs?v=10"></script>
+  <script type="module" src="assets/account.mjs?v=11"></script>
 </head>
 <body class="theme-colour-block login-page">
   <a class="home-skip" href="#login-main">Skip to account</a>
@@ -46,6 +46,11 @@
           <button type="button" id="sign-out" class="text-action" hidden>Sign out</button>
         </div>
         <div id="auth-panel">
+          <div id="verification-frozen" class="login-error" role="alert" tabindex="-1" hidden>
+            <strong>Verify your email to unfreeze your account.</strong>
+            <p>Without verification, your account will be deleted on <span id="frozen-delete"></span> (UK time).</p>
+            <a class="text-action" href="resend-verification.html">Send a new verification link</a>
+          </div>
           <p class="login-switch"><span id="switch-label">New to CSRevision?</span> <button id="switch-mode" type="button" class="text-action" disabled>Create an account</button></p>
           <form id="login-form" method="post">
             <fieldset class="login-fields" disabled>
@@ -78,7 +83,8 @@
               <div id="registration-code" class="login-field" hidden>
                 <label for="class-code">Class code <span>(optional)</span></label>
                 <input id="class-code" type="text" autocomplete="off" placeholder="Join now or add a code later" maxlength="32" autocapitalize="characters" spellcheck="false" disabled>
-                <p class="form-hint">We save your name and email for your account. A teacher can add you by email. Your class teacher can see both details.</p>
+                <p class="form-hint">Your class teacher can see your name and email address.</p>
+                <p class="form-hint">Check your inbox after registration. Unverified accounts freeze after 30 days and are deleted after 60 days.</p>
               </div>
               <div class="attempt-info">
                 <p id="attempt-warning" class="login-error" role="alert" tabindex="-1" hidden></p>
@@ -97,6 +103,11 @@
         </div>
         <p class="login-error" id="login-error" role="alert" tabindex="-1" hidden></p>
         <p id="account-notice" role="status" tabindex="-1" hidden></p>
+        <section class="verification-reminder" id="verification-reminder" hidden aria-labelledby="verification-heading">
+          <h2 id="verification-heading">Verify your email</h2>
+          <p>Use the link in your inbox before <strong id="verify-until"></strong> to keep your account active. If you haven’t verified by <strong id="delete-after"></strong>, your account will be deleted. Both times are UK time.</p>
+          <a class="text-action" href="resend-verification.html">Send a new verification link</a>
+        </section>
         <section id="account-panel" hidden aria-label="My account">
           <div id="student-panel" hidden>
             <h2>My classes</h2>

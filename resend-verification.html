@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.csrevision.org.uk; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <title>Verify your email | CSRevision</title>
+  <script type="module" src="assets/forgot-password.mjs?v=2"></script>
+  <script src="assets/routes.js?v=1"></script>
+  <link rel="stylesheet" href="assets/colour-block.css?v=2">
+  <link rel="stylesheet" href="assets/homepage.css?v=4">
+  <link rel="stylesheet" href="assets/login.css?v=7">
+</head>
+<body class="theme-colour-block login-page">
+  <header class="home-header">
+    <div class="home-container home-header-inner">
+      <a class="home-brand" href="index.html" aria-label="CSRevision home"><img src="assets/csrevision-logo.png" width="545" height="325" alt="CSR — csrevision"></a>
+    </div>
+  </header>
+  <main class="login-shell recovery-shell">
+    <section class="login-form-panel" aria-labelledby="recovery-title">
+      <h1 id="recovery-title">Verify your email</h1>
+      <form id="recovery" method="post">
+        <p id="recovery-help">Enter the email address used for your CSRevision account.</p>
+        <fieldset class="login-fields" disabled>
+          <legend class="login-sr-only">Email verification</legend>
+          <div class="login-field">
+                <label for="recovery-email">Email address</label>
+                <input type="email" id="recovery-email" autocomplete="email" maxlength="254" inputmode="email" spellcheck="false" autocapitalize="none" required>
+              </div>
+              <div id="security-check" hidden>
+                <div id="captcha"></div>
+                <span id="captcha-status" class="form-hint" role="status"></span>
+                <button class="text-action" id="captcha-retry" type="button" hidden>Try again</button>
+              </div>
+          <button class="login-submit" type="submit" disabled>Send verification link</button>
+        </fieldset>
+        <noscript><p>Turn on JavaScript to request a verification link.</p></noscript>
+      </form>
+      <p id="login-error" class="login-error" role="alert" tabindex="-1" hidden></p>
+      <p id="account-notice" role="status" tabindex="-1" hidden>If this account needs verification, check your inbox and spam folder. The link lasts up to 24 hours. Wait a minute before requesting another.</p>
+      <a class="login-continue" href="login.html">Back to sign in</a>
+    </section>
+  </main>
+</body>
+</html>

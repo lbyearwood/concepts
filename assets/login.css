@@ -134,3 +134,8 @@
   .login-layout:not(.signed-in,.registering) .login-fields { gap:10px; }
   .login-switch { margin-bottom:8px; }
 }
+.verification-reminder { margin-top:16px; padding:14px 16px; border-left:5px solid var(--blue); background:#f1f4ff; color:var(--ink); font-size:16px; line-height:1.4; }
+.verification-reminder h2 { font-size:20px; margin:0; }
+.verification-reminder p, #verification-frozen p { margin:6px 0 10px; font-weight:400; }
+#verification-frozen { margin-bottom:14px; }
+.recovery-shell #recovery > .login-submit { width:100%; }

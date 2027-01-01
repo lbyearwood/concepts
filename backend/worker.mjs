@@ -1,14 +1,18 @@
 import { allowedRoute, historyPage, recordEvent } from './history.mjs';
+import { expireUnverified, queueVerification, requestVerification, verifyEmail } from './verification.mjs';
 import { verifyChallenge } from './challenge.mjs';
 import { requestReset, resetPassword, authenticate, changeStudent, currentUser, join, limit, loginSalt, Problem, profile, signOut, studentResults, teacherAction } from './accounts.mjs';
 
 const site = 'https://csrevision.org.uk';
+const challenges = new Map([['/login', 'login'], ['/register', 'register'], ['/password/forgot', 'recovery'],
+  ['/email/request', 'verification']]);
 const methods = new Map([
   ['/history/list', 'POST'], ['/history/events', 'POST'],
   ['/health', 'GET'], ['/session', 'GET'], ['/students/results', 'GET'], ['/login', 'POST'], ['/register', 'POST'],
   ['/logout', 'POST'], ['/classes/join', 'POST'], ['/classes', 'POST'],
   ['/classes/cards', 'POST'], ['/classes/code', 'POST'], ['/classes/add', 'POST'], ['/classes/members', 'POST'],
   ['/classes/markbook', 'POST'], ['/classes/rename', 'POST'], ['/classes/delete', 'POST'],
+  ['/email/request', 'POST'], ['/email/verify', 'POST'],
   ['/password/forgot', 'POST'], ['/password/reset', 'POST'],
   ['/login/salt', 'POST'], ['/students/save', 'POST'], ['/students/delete', 'POST']
 ]);
@@ -42,7 +46,8 @@ async function handle(request, env, path, ctx) {
       env.ACCOUNT_PEPPER.length < 43) throw new Problem(503, 'unavailable');
   if (path === '/health') {
     if (!env.TURNSTILE_SECRET || !env.EMAIL?.send || !/^[a-f0-9]{64}$/.test(env.CLASS_CODE_KEY || '')) throw new Problem(503, 'unavailable');
-    await env.DB.prepare('SELECT a1.locked_until, pr.expires_at, rb.day, u.id, c.code_box, u.login_salt, u.student_version, s.visit_id FROM users u ' +
+    await env.DB.prepare('SELECT p.freeze_at, l.expires_at, a1.locked_until, pr.expires_at, rb.day, u.id, c.code_box, u.login_salt, u.student_version, s.visit_id FROM users u ' +
+      'LEFT JOIN pending_verification p ON 0 LEFT JOIN verification_links l ON 0 ' +
       'LEFT JOIN signin_attempts a1 ON 0 LEFT JOIN password_resets pr ON 0 LEFT JOIN reset_budget rb ON 0 ' +
       'LEFT JOIN student_managers a ON a.user_id = u.id JOIN sessions s ON s.user_id = u.id ' +
       'JOIN memberships m ON m.user_id = u.id JOIN classes c ON c.id = m.class_id ' +
@@ -68,16 +73,19 @@ async function handle(request, env, path, ctx) {
   }
   if (path === '/logout') return signOut(request, env.DB);
   await limit(env.NETWORK_LIMIT, request.headers.get('CF-Connecting-IP') || 'local');
-  if (path === '/login' || path === '/password/forgot') {
-    const action = path === '/login' ? 'login' : 'recovery';
+  const action = challenges.get(path);
+  if (action) {
     if (!await verifyChallenge(env.TURNSTILE_SECRET, data.challenge, action)) throw new Problem(400, 'captcha_failed');
   }
+  if (path === '/email/request') return requestVerification(env, data, ctx);
+  if (path === '/email/verify') return verifyEmail(env.DB, data);
   if (path === '/password/forgot') return requestReset(env, data, ctx);
   if (path === '/password/reset') return resetPassword(env, data);
   if (path === '/login/salt') return { body: await loginSalt(env, data.email) };
   if (path === '/register' || path === '/login') {
     const registration = path === '/register';
     const { user, cookie } = await authenticate(request, env, data, registration);
+    if (registration) queueVerification(env, ctx, user.email, user.id);
     const provided = registration && typeof data.code === 'string' && data.code.trim();
     const failedCode = !!provided && !await join(env.DB, user.id, data.code);
     return { body: { account: await profile(env.DB, user), failedCode }, cookie };
@@ -85,7 +93,8 @@ async function handle(request, env, path, ctx) {
   const user = await currentUser(request, env.DB);
   if (!user) throw new Problem(401, 'signed_out');
   if (path === '/students/save' || path === '/students/delete') {
-    return { body: await changeStudent(env, user, path, data) };
+    return { body: await changeStudent(env, user, path, data,
+      (email, id) => queueVerification(env, ctx, email, id)) };
   }
   if (path === '/classes/join') {
     if (user.teacher) throw new Problem(403, 'forbidden');
@@ -111,6 +120,9 @@ async function noteFailure(request, env, path, code, status) {
 }
 
 export default {
+  async scheduled(_event, env) {
+    await expireUnverified(env.DB);
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;

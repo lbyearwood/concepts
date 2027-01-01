@@ -44,7 +44,7 @@ export async function api(path, data) {
   let response, result;
   try {
     const headers = { 'Content-Type': 'application/json' };
-    if (at && post && !['/login', '/register', '/login/salt', '/password/forgot', '/password/reset'].includes(path)) headers['X-CSR-Screen'] = at;
+    if (at && post && !['/login', '/register', '/login/salt', '/password/forgot', '/password/reset', '/email/request', '/email/verify'].includes(path)) headers['X-CSR-Screen'] = at;
     response = await fetch(base + path, {
       credentials: 'include', method: post ? 'POST' : 'GET', cache: 'no-store',
       referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(15000),
@@ -62,6 +62,7 @@ export async function api(path, data) {
     }
     if (response.status === 401) routes?.identify(null);
     const error = new Error(result.error || 'unavailable');
+    if (Number.isInteger(result.deleteAt)) error.deleteAt = result.deleteAt;
     if (result.lastAttempt === true) error.lastAttempt = true;
     if (Number.isInteger(result.retryAfter)) error.retryAfter = result.retryAfter;
     throw error;

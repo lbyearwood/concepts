@@ -76,9 +76,11 @@ export const catalogue = {
     "/login.html",
     "/markbook.html",
     "/register.html",
+    "/resend-verification.html",
     "/reset-password.html",
     "/results.html",
-    "/students.html"
+    "/students.html",
+    "/verify-email.html"
   ],
   "lessons": [
     "/courses/gcse-computer-science/1-1-variables-constants-data-types-casting.html",

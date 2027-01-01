@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.csrevision.org.uk; frame-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <title>Verify your email | CSRevision</title>
+  <script src="assets/verify-email.js?v=1"></script>
+  <script src="assets/routes.js?v=1"></script>
+  <link rel="stylesheet" href="assets/colour-block.css?v=2">
+  <link rel="stylesheet" href="assets/homepage.css?v=4">
+  <link rel="stylesheet" href="assets/login.css?v=7">
+</head>
+<body class="theme-colour-block login-page">
+  <header class="home-header">
+    <div class="home-container home-header-inner">
+      <a class="home-brand" href="index.html" aria-label="CSRevision home"><img src="assets/csrevision-logo.png" width="545" height="325" alt="CSR — csrevision"></a>
+    </div>
+  </header>
+  <main class="login-shell recovery-shell">
+    <section class="login-form-panel" aria-labelledby="recovery-title">
+      <h1 id="recovery-title">Verify your email</h1>
+      <form id="recovery" method="post">
+        <p id="recovery-help">Confirm that this is the email address for your CSRevision account.</p>
+        <button class="login-submit" type="submit" disabled>Verify email</button>
+        <noscript><p>Turn on JavaScript to verify your email.</p></noscript>
+      </form>
+      <p id="login-error" class="login-error" role="alert" tabindex="-1" hidden></p>
+      <p id="account-notice" role="status" tabindex="-1" hidden>Email verified. Your account is active.</p>
+      <p id="request-new" hidden><a class="text-action" href="resend-verification.html">Request a new link</a></p>
+      <a class="login-continue" href="login.html">Sign in</a>
+    </section>
+  </main>
+</body>
+</html>
