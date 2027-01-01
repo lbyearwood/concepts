@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self' https://api.csrevision.org.uk; base-uri 'none'; object-src 'none'; form-action 'none'"
+    />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <title>My results | CSRevision</title>
+    <link rel="stylesheet" href="assets/results.css?v=1" />
+    <link rel="modulepreload" href="assets/account-api.mjs?v=2" />
+    <link rel="modulepreload" href="assets/account-session.mjs?v=1" />
+    <link rel="modulepreload" href="assets/markbook-results.mjs?v=2" />
+    <script type="module" src="assets/results.mjs?v=1"></script>
+  </head>
+  <body>
+    <div class="app pending">
+      <header>
+        <a class="back" href="login.html" title="Back to my account" aria-label="Back to my account">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12H3m7-7-7 7 7 7" /></svg>
+          <img class="logo" src="assets/csrevision-logo.png" alt="CSRevision" />
+        </a>
+        <div class="title">
+          <p class="eyebrow">GCSE Computer Science</p>
+          <h1>My results</h1>
+        </div>
+        <label class="picker" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M12 6C9 4 6 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-4-1-7-1-10 1zm0 0v14" />
+          </svg>
+          <select aria-label="Unit" id="unit" autocomplete="off"></select>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7" /></svg>
+        </label>
+      </header>
+      <main aria-label="My topic results">
+        <div id="status" role="status">
+          <p id="message">Loading results…</p>
+          <a id="action" hidden></a><noscript>Turn on JavaScript to see your results.</noscript>
+        </div>
+        <div class="listhead" aria-hidden="true" hidden>
+          <span>Topic</span
+          ><span><span class="full">Activities scored</span><span class="compact">Scored</span></span>
+          <span><span class="full">Topic average</span><span class="compact">Average</span></span>
+        </div>
+        <div class="topics" id="topics" hidden></div>
+      </main>
+      <footer hidden>
+        <div class="legend" aria-label="Score colours">
+          <b class="red">0–50%</b><b class="amber">51–79%</b><b class="green">80–100%</b
+          ><span>— No attempt</span>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

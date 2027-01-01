@@ -109,6 +109,22 @@ completion time in epoch milliseconds. A result belongs to memberships in
 effect when it was completed. Leaving or deleting the class removes its
 copy. Opening a lesson alone earns no mark. No marks are seeded.
 
+## Student results
+
+Students open **My results** from their account or the signed-in menu.
+The read-only `GET /students/results` endpoint uses only the current session.
+It accepts no query parameters or student identifier. It returns one latest
+completed mark per topic and activity across the student's active class
+memberships, with no names, class details, peer results or class averages.
+A student without a current result sees a dash. No new grade storage or
+submission route is introduced.
+
+The unit list and lesson links use the GCSE catalogue. The personal view
+shares the markbook's scores and colour thresholds. Every unit starts with
+its topics collapsed. The page removes results while hidden and checks the
+session before restoring the view. Test two students in a shared class,
+overlapping memberships, sign-out and return from a lesson with local data.
+
 ## Service maintenance
 
 Use Node 24 for `node --test tests/accounts.test.mjs`. Run both site builder

@@ -514,3 +514,48 @@ test('results follow current memberships, keep the latest completion and cascade
   await call('/classes/delete', { classId: next.id, confirmName: next.name }, owner);
   assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM activity_results').get().n, 0);
 });
+
+test('My results returns only the signed-in student’s latest scores across active classes', async t => {
+  const { call, sql, teacher, env } = fixture(t);
+  const owner = await teacher();
+  const a = (await call('/classes', { name: 'A' }, owner)).body;
+  const b = (await call('/classes', { name: 'B' }, owner)).body;
+  const pupil = await call('/register', { ...post, code: a.code });
+  const peer = await call('/register', { ...post, email: 'peer@example.test', code: a.code });
+  const read = cookie => call('/students/results', undefined, cookie);
+  const studentId = pupil.body.account.reference;
+
+  assert.equal((await read()).status, 401);
+  assert.equal((await read(owner)).status, 403);
+  assert.equal((await call('/students/results?studentId=' + studentId, undefined, peer.cookie)).status, 404);
+  assert.equal((await call('/students/results', { studentId, score: 5 }, peer.cookie)).status, 405);
+  assert.equal((await call('/students/results', undefined, pupil.cookie, { headers: { Origin: 'https://example.test' } })).status, 403);
+  assert.deepEqual((await read(pupil.cookie)).body, { results: [] });
+  assert.equal((await call('/classes/join', { code: b.code }, pupil.cookie)).status, 200);
+
+  const now = Date.now() + 1000;
+  const mark = { topic:'1.16', activity:'quiz', score:0, total:10 };
+  await saveActivityResult(env.DB, studentId, { ...mark, completedAt: now });
+  await saveActivityResult(env.DB, peer.body.account.reference, { ...mark, score:9, completedAt: now });
+  const mine = await read(pupil.cookie);
+  assert.match(mine.headers.get('Cache-Control'), /private, no-store/);
+  assert.deepEqual(mine.body, { results: [mark] });
+  assert.deepEqual((await read(peer.cookie)).body, { results: [{ ...mark, score:9 }] });
+  sql.prepare('UPDATE activity_results SET score=7, completed_at=? WHERE class_id=? AND user_id=?')
+    .run(now + 10, b.id, studentId);
+  assert.deepEqual((await read(pupil.cookie)).body, { results: [{ ...mark, score:7 }] });
+  sql.prepare('UPDATE classes SET active=0 WHERE id=?').run(b.id);
+  assert.deepEqual((await read(pupil.cookie)).body, { results: [mark] });
+  sql.prepare('DELETE FROM memberships WHERE class_id=? AND user_id=?').run(a.id, studentId);
+  assert.deepEqual((await read(pupil.cookie)).body, { results: [] });
+  await call('/logout', {}, pupil.cookie);
+  assert.equal((await read(pupil.cookie)).status, 401);
+});
+
+test('a student without a class has an empty results set', async t => {
+  const { call } = fixture(t);
+  const pupil = await call('/register', post);
+  const response = await call('/students/results', undefined, pupil.cookie);
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body, { results: [] });
+});

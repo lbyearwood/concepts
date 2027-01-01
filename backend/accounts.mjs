@@ -315,3 +315,22 @@ export async function saveActivityResult(db, userId, { topic, activity, score, t
     WHERE excluded.completed_at > activity_results.completed_at
   `).bind(topic, activity, score, total, completedAt, userId, completedAt).run();
 }
+
+// The session identifies the pupil. Never accept a class or pupil ID from the client.
+// A completion can have a copy in more than one active class.
+export async function studentResults(db, user) {
+  if (user.teacher) throw new Problem(403, 'forbidden');
+  const { results } = await db.prepare(`
+    SELECT topic, activity, score, total FROM (
+      SELECT r.topic, r.activity, r.score, r.total,
+        ROW_NUMBER() OVER (
+          PARTITION BY r.topic, r.activity ORDER BY r.completed_at DESC, r.class_id
+        ) AS position
+      FROM memberships m
+      JOIN classes c ON c.id = m.class_id AND c.active = 1
+      JOIN activity_results r ON r.class_id = m.class_id AND r.user_id = m.user_id
+      WHERE m.user_id = ?
+    ) WHERE position = 1
+  `).bind(user.id).all();
+  return { results };
+}

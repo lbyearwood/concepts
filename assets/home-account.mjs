@@ -1,8 +1,10 @@
 import { api } from './account-api.mjs?v=2';
-import { accountMenu } from './account-menu.mjs?v=2';
+import { sessionChanged } from './account-session.mjs?v=1';
+import { accountMenu } from './account-menu.mjs?v=3';
 
 const menu = accountMenu(document.querySelector('.home-account'), async () => {
   await api('/logout', {});
+  sessionChanged();
   menu.update(null);
   menu.wrapper.querySelector('a').focus();
 });

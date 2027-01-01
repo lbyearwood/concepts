@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   makeRow,
+  topicScores,
   result,
   average,
   band,
@@ -77,4 +78,34 @@ test('the teacher dashboard links to the published markbook with no bundled demo
   assert.match(js, /api\('\/classes\/markbook'/);
   assert.doesNotMatch(js + read('markbook.html'), /Sample data|const examples=|@school\.test/);
   assert.match(read('markbook.html'), /value="overview" selected/);
+});
+
+test('the personal results page and markbook share topic scores without packaging sample data', () => {
+  const titles = ['1.1 First', '1.10 Tenth', '1.16 Sixteenth'];
+  const results = [
+    { topic: '1.1', activity: 'quiz', score: 0, total: 10 },
+    { topic: '1.16', activity: 'slides', score: 1, total: 2 },
+    { topic: '1.16', activity: 'test', score: 8, total: 10 }
+  ];
+  const personal = topicScores(results, titles);
+  assert.deepEqual(personal, makeRow({ firstName: 'A', surname: 'B', results }, titles).topics);
+  assert.deepEqual(
+    personal.map((topic) => result(topic, AVG).txt),
+    ['0%', '—', '65%']
+  );
+  assert.deepEqual(
+    personal.map((topic) => result(topic, COUNT).txt),
+    ['1/6', '0/6', '2/6']
+  );
+  const html = read('results.html');
+  const js = read('assets/results.mjs');
+  assert.match(read('login.html'), /id="my-results" href="results.html" hidden/);
+  assert.match(read('assets/account-menu.mjs'), /results\.hidden = !user \|\| !!user.teacher/);
+  assert.match(read('.github/workflows/sync-lesson-slides.yml'), /cp -R .*results\.html/);
+  assert.match(js, /api\('\/students\/results'\)/);
+  assert.match(js, /topicScores\(\s*currentMarks/);
+  assert.doesNotMatch(
+    js + html,
+    /classes\/markbook|Sample scores|const sample|@school\.test|localStorage|sessionStorage/
+  );
 });

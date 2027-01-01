@@ -1,6 +1,7 @@
 import { api, newPassword, signInKeys } from './account-api.mjs?v=2';
 
-import { accountMenu } from './account-menu.mjs?v=2';
+import { sessionChanged } from './account-session.mjs?v=1';
+import { accountMenu } from './account-menu.mjs?v=3';
 import { teacherDashboard } from './teacher.mjs?v=3';
 
 const get = id => document.getElementById(id);
@@ -69,6 +70,7 @@ function showForm(create) {
   feedback();
   get('auth-panel').hidden = false;
   get('account-panel').hidden = true;
+  get('my-results').hidden = true;
   panel.classList.remove('signed-in');
   get('sign-out').hidden = true;
   panel.classList.toggle('registering', create);
@@ -117,6 +119,7 @@ async function showAccount(user) {
   panel.classList.remove('registering');
   panel.classList.add('signed-in');
   menu.update(user);
+  get('my-results').hidden = !!user.teacher;
   if (user.teacher) {
     get('teacher-menu').append(menu.wrapper);
     return dashboard.open(user);
@@ -166,6 +169,7 @@ onSubmit('login-form', async () => {
   // Confirm the browser actually accepted the session before showing personal details.
   const session = await api('/session');
   if (!session.account || session.account.email !== email) throw new Error('blocked_cookie');
+  sessionChanged();
   await showAccount(session.account);
   (session.account.teacher ? get('admin-title') : heading).focus();
   if (result.failedCode) {
@@ -184,6 +188,7 @@ onSubmit('join-form', async () => {
 function logout() {
   return run(async () => {
     await api('/logout', {});
+    sessionChanged();
     showForm(false);
     feedback('You’ve signed out.');
   });

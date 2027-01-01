@@ -1,8 +1,8 @@
-import { authenticate, changeStudent, currentUser, join, limit, loginSalt, Problem, profile, signOut, teacherAction } from './accounts.mjs';
+import { authenticate, changeStudent, currentUser, join, limit, loginSalt, Problem, profile, signOut, studentResults, teacherAction } from './accounts.mjs';
 
 const site = 'https://csrevision.org.uk';
 const methods = new Map([
-  ['/health', 'GET'], ['/session', 'GET'], ['/login', 'POST'], ['/register', 'POST'],
+  ['/health', 'GET'], ['/session', 'GET'], ['/students/results', 'GET'], ['/login', 'POST'], ['/register', 'POST'],
   ['/logout', 'POST'], ['/classes/join', 'POST'], ['/classes', 'POST'],
   ['/classes/cards', 'POST'], ['/classes/code', 'POST'], ['/classes/add', 'POST'], ['/classes/members', 'POST'],
   ['/classes/markbook', 'POST'], ['/classes/rename', 'POST'], ['/classes/delete', 'POST'],
@@ -47,6 +47,11 @@ async function handle(request, env, path) {
   if (path === '/session') {
     const user = await currentUser(request, env.DB);
     return { body: { account: user ? await profile(env.DB, user) : null } };
+  }
+  if (path === '/students/results') {
+    const user = await currentUser(request, env.DB);
+    if (!user) throw new Problem(401, 'signed_out');
+    return { body: await studentResults(env.DB, user) };
   }
   const data = await readJson(request);
   if (path === '/logout') return signOut(request, env.DB);

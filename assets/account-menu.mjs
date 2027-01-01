@@ -15,6 +15,10 @@ export function accountMenu(anchor, signOut, goToAccount) {
   list.hidden = true;
   const link = document.createElement('a');
   link.href = anchor.href;
+  const results = document.createElement('a');
+  results.href = 'results.html';
+  results.textContent = 'My results';
+  results.hidden = true;
   const revise = document.createElement('a');
   revise.href = 'courses/gcse-computer-science/index.html';
   revise.textContent = 'Start revising';
@@ -27,7 +31,7 @@ export function accountMenu(anchor, signOut, goToAccount) {
   const error = document.createElement('p');
   error.setAttribute('role', 'alert');
   error.hidden = true;
-  list.append(link, revise, home, out, error);
+  list.append(link, results, revise, home, out, error);
   wrapper.append(anchor, trigger, list);
 
   function close() {
@@ -82,6 +86,7 @@ export function accountMenu(anchor, signOut, goToAccount) {
       close();
       anchor.hidden = !!user;
       trigger.hidden = !user;
+      results.hidden = !user || !!user.teacher;
       link.textContent = user?.teacher ? 'Dashboard' : 'My account';
     }
   };

@@ -18,13 +18,13 @@ export function average(ratios) {
 
 // The server returns one latest completion per topic and activity.
 // Keep earned points and possible points together for the selected-cell readout.
-export function makeRow(student, titles) {
+export function topicScores(results, titles) {
   const byTopic = new Map();
-  for (const mark of student.results) {
+  for (const mark of results) {
     if (!byTopic.has(mark.topic)) byTopic.set(mark.topic, new Map());
     byTopic.get(mark.topic).set(mark.activity, mark);
   }
-  const topics = titles.map((title) => {
+  return titles.map((title) => {
     const topic = byTopic.get(title.split(' ')[0]);
     const values = activities.map((key) => topic?.get(key) ?? null);
     const completed = values.filter(Boolean);
@@ -34,7 +34,10 @@ export function makeRow(student, titles) {
       average: average(completed.map((mark) => mark.score / mark.total))
     };
   });
-  return { name: student.firstName + ' ' + student.surname, topics };
+}
+
+export function makeRow(student, titles) {
+  return { name: student.firstName + ' ' + student.surname, topics: topicScores(student.results, titles) };
 }
 
 export function result(attempt, key) {

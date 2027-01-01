@@ -102,3 +102,11 @@
   .login-layout.registering label { margin-bottom:3px; }
   .login-layout.registering .login-continue { margin:0; }
 }
+
+.login-layout.signed-in .study-actions { display:flex; align-items:stretch; gap:8px; flex-wrap:wrap; margin-top:14px; }
+.login-layout.signed-in .study-actions .login-continue { margin:0; }
+.my-results { display:inline-flex; align-items:center; padding:10px 16px; min-height:44px; border:2px solid var(--ink); gap:8px; background:var(--teal); color:var(--ink); font:700 16px/1.2 Arial,sans-serif; text-decoration:none; }
+.my-results:hover { background:var(--ink); color:white; }
+@media (max-width:440px) {
+  .login-layout.signed-in .study-actions a { flex:1 0 auto; justify-content:center; font-size:15px; padding-inline:10px; }
+}
