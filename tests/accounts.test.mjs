@@ -1235,7 +1235,7 @@ test('Mix and Match validates the same pupil, complete game and markbook indepen
   assert.equal((await send(win)).status,401);
 });
 
-test('Crossword grades only a complete grid for the enrolled pupil and keeps the last completed mark', async t => {
+test('Crossword saves checked grids and intentional partial results for the enrolled pupil', async t => {
   const { call, teacher } = fixture(t);
   const owner = await teacher();
   const group = (await call('/classes', {name:'Crossword test'}, owner)).body;
@@ -1256,6 +1256,16 @@ test('Crossword grades only a complete grid for the enrolled pupil and keeps the
   assert.deepEqual((await send({visit,answers})).body,{saved:true,score:8,total:8});
   assert.equal((await send(partial)).status,400);
   assert.deepEqual(await results(),[{topic:'1.1',activity:'crossword',score:8,total:8}]);
+  const grid = puzzle(0);
+  const letters = grid.cells.map((cell,i) =>
+    grid.words.slice(0,3).some(word => word.squares.includes(i)) ? cell.letter : '.').join('');
+  const early = {visit,answers:{id:0,letters,finishEarly:true}};
+  assert.deepEqual((await send(early)).body,{saved:true,score:3,total:8});
+  assert.equal((await send({visit,answers:{id:0,letters}})).status,400);
+  assert.equal((await send({visit,answers:{...early.answers,score:8}})).status,400);
+  const saved = [{topic:'1.1',activity:'crossword',score:3,total:8}];
+  assert.deepEqual(await results(),saved);
+  assert.deepEqual((await call('/classes/markbook',{classId:group.id,unit:1},owner)).body.students[0].results,saved);
   const later = {visit,answers:{id:0,letters:'Z'.repeat(answers.letters.length)}};
   assert.deepEqual((await send(later)).body,{saved:true,score:0,total:8});
   const expected = [{topic:'1.1',activity:'crossword',score:0,total:8}];

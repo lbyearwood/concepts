@@ -2,7 +2,7 @@ import { api } from './account-api.mjs?v=5';
 import { onSessionChange } from './account-session.mjs?v=1';
 import { createCelebration } from './game-celebration.mjs?v=1';
 import { icon } from './shoot-art.mjs';
-import { newPuzzle, selectWord, selectSquare, typeLetters, erase, move, filled, correct, gradeCrossword } from './crossword-round.mjs';
+import { newPuzzle, selectWord, selectSquare, typeLetters, erase, move, filled, correct, crosswordAnswers, gradeCrossword } from './crossword-round.mjs?v=2';
 
 const game = document.getElementById('crossword-game');
 const routes = window.CSRRoutes;
@@ -43,7 +43,7 @@ game.innerHTML = `
   <footer class="cw-footer">
     <div role="status" aria-atomic="true"><span class="cw-note"></span> <span class="cw-save"></span></div>
     <button class="cw-retry" type="button" hidden>Retry save</button>
-    <button class="cw-check" type="button" disabled>Check answers</button>
+    <button class="cw-check" type="button">Save and exit</button>
     <button class="cw-again" type="button" hidden>Play again</button>
   </footer>
   <span class="cw-sr" id="cw-description" aria-live="polite"></span>`;
@@ -51,7 +51,11 @@ game.innerHTML = `
 const board = find('board'), input = find('input'), active = find('current');
 const check = find('check'), again = find('again'), retry = find('retry');
 const mute = find('mute'), note = find('note'), status = find('save');
-let round, previous, visit, squares, buttons, composing;
+const launch = document.querySelector('.crossword-launch');
+const description = launch.querySelector('.activity-card-description');
+const descriptionText = description.textContent;
+description.setAttribute('role', 'status');
+let round, previous, visit, squares, buttons, composing, receiptTimer;
 const current = () => round.words[round.word];
 const complete = () => round.letters.every(Boolean);
 
@@ -101,7 +105,8 @@ function render() {
     button.setAttribute('aria-label', label(w) + '. ' + w.clue + ' ' + w.squares.length + ' letters. ' + state);
   });
   if (!done) {
-    check.disabled = !complete();
+    const full = complete();
+    check.textContent = full ? 'Check answers' : 'Save and exit';
     const index = word.squares[round.cursor];
     board.style.setProperty('--length', word.squares.length);
     input.style.setProperty('--place', round.cursor + 1);
@@ -109,9 +114,9 @@ function render() {
     input.setAttribute('aria-label', label(word) + '. ' + word.clue);
     find('sr').textContent = label(word) + ', letter ' + (round.cursor + 1) + ' of ' + word.squares.length +
       ', ' + (round.letters[index] || 'blank') + '. ' + word.squares.map(i => round.letters[i] || '–').join(' ');
-    note.textContent = !check.disabled ? 'All words filled. Ready to check?' :
+    note.textContent = full ? 'All words filled. Ready to check?' :
       round.after && filled(round, word) ? 'Choose the next clue or press Enter.' :
-      'Select a clue or square, then type the whole word.';
+      'Choose a clue and type. Blanks score zero.';
   }
 }
 
@@ -173,9 +178,11 @@ function clear() {
   status.textContent = find('sr').textContent = '';
   retry.hidden = again.hidden = true;
   input.hidden = check.hidden = false;
+  freezeEntry(false);
   game.classList.remove('cw-done');
 }
 function prepare() {
+  clearReceipt();
   clear();
   round = newPuzzle(previous);
   previous = round.id;
@@ -189,25 +196,56 @@ function prepare() {
   else game.focus({ preventScroll:true });
 }
 
-async function save(attempt) {
-  if (!attempt?.result || attempt.saving || attempt !== round) return;
+function clearReceipt() {
+  clearTimeout(receiptTimer);
+  description.textContent = descriptionText;
+}
+
+function freezeEntry(saving) {
+  find('work').inert = saving;
+  check.disabled = find('close').disabled = saving;
+}
+
+async function save(attempt, exit = false) {
+  if (!attempt || attempt !== round || attempt.saving) return;
+  if (exit ? attempt.result || complete() : !attempt.result) return;
   attempt.saving = true;
   retry.hidden = true;
+  if (exit) {
+    freezeEntry(true);
+    note.textContent = '';
+  }
   status.textContent = 'Saving…';
   try {
     if (!visit || visit !== routes.visit()) throw new Error('signed_out');
-    const saved = await api('/activities/crossword/complete', { visit, answers: attempt.answers });
-    if (round === attempt) status.textContent = saved.saved ? 'Saved to My results' : 'Practice round';
+    const answers = exit ? crosswordAnswers(attempt, true) : attempt.answers;
+    const saved = await api('/activities/crossword/complete', { visit, answers });
+    if (round !== attempt || !game.open) return;
+    if (exit) {
+      const { score, total } = saved.saved ? saved : gradeCrossword(answers);
+      game.close();
+      description.textContent = (saved.saved ? 'Saved' : 'Practice only') +
+        ' · ' + score + '/' + total + ' (' + Math.round(score * 100 / total) + '%)';
+      receiptTimer = setTimeout(clearReceipt, 8000);
+    } else {
+      status.textContent = saved.saved ? 'Saved to My results' : 'Practice round';
+    }
   } catch {
     if (round !== attempt) return;
-    status.textContent = 'Score not saved';
-    retry.hidden = false;
-  } finally { attempt.saving = false; }
+    status.textContent = exit ? 'Score not saved. Try again.' : 'Score not saved';
+    retry.hidden = exit;
+  } finally {
+    attempt.saving = false;
+    if (exit && round === attempt) {
+      freezeEntry(false);
+      if (game.open) check.focus({ preventScroll:true });
+    }
+  }
 }
 
 function finish() {
   if (!round || round.result || !complete()) return;
-  round.answers = { id: round.id, letters: round.letters.join('') };
+  round.answers = crosswordAnswers(round);
   round.result = gradeCrossword(round.answers);
   const {score, total} = round.result;
   const won = celebration.finish(round, score, total);
@@ -275,7 +313,13 @@ input.addEventListener('focus', prime);
 find('prev').addEventListener('click', () => step(-1));
 find('next').addEventListener('click', () => step(1));
 active.addEventListener('click', focusEntry);
-check.addEventListener('click', finish);
+check.addEventListener('click', () => {
+  if (complete()) finish();
+  else void save(round, true);
+});
+game.addEventListener('cancel', event => {
+  if (round?.saving && !round.result) event.preventDefault();
+});
 retry.addEventListener('click', () => void save(round));
 again.addEventListener('click', prepare);
 mute.addEventListener('click', () => {
@@ -284,10 +328,10 @@ mute.addEventListener('click', () => {
 });
 find('close').addEventListener('click', () => game.close());
 const openGame = routes.dialog(game, 'crossword', () => { game.showModal(); prepare(); });
-document.querySelector('.crossword-launch').addEventListener('click', openGame);
+launch.addEventListener('click', openGame);
 game.addEventListener('close', () => { if (!game.open) clear(); });
 window.visualViewport?.addEventListener('resize', resize);
 window.visualViewport?.addEventListener('scroll', resize);
 document.addEventListener('visibilitychange', () => { if (document.hidden) sound.stop(); });
-onSessionChange(() => { if (game.open) game.close(); });
-window.addEventListener('pagehide', () => { clear(); sound.dispose(); });
+onSessionChange(() => { clearReceipt(); if (game.open) game.close(); });
+window.addEventListener('pagehide', () => { clearReceipt(); clear(); sound.dispose(); });

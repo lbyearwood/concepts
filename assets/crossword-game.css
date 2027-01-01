@@ -162,9 +162,6 @@
   .cw-across,.cw-down { flex:1; }
   .cw-group button b { height:33px; }
 }
-@container cw (height < 450px) and (width < 500px), (height < 300px) {
-  .cw-footer:has(.cw-check:disabled) { display:none; }
-}
 @container cw (width < 360px) {
   .cw-header { gap:5px; font-size:12px; }
   .cw-header h2 { font-size:16px; }
@@ -182,7 +179,6 @@
   .cw-board .cw-square:not(.cw-lit) { display:none; }
   .cw-board :is(.cw-square,.cw-input) { grid-area:1 / var(--place) !important; }
   .cw-board .cw-square small { display:none; }
-  .cw-footer:has(.cw-check:disabled) { display:none; }
   .cw-header h2 svg { display:none; }
   .cw-clues { padding:4px 8px; }
   .cw-picker { gap:5px; }

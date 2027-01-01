@@ -104,13 +104,20 @@ export function correct(round, word) {
   return word.squares.every(i => round.letters[i] === round.cells[i].letter);
 }
 
-// The Worker derives the score from a complete grid. Never accept a client mark.
+// Preserve every square's position, including gaps before and between answers.
+export function crosswordAnswers(round, finishEarly = false) {
+  const letters = round.letters.map(letter => letter || '.').join('');
+  return finishEarly ? { id: round.id, letters, finishEarly: true } : { id: round.id, letters };
+}
+
+// Only Save and exit can submit blanks. The Worker always derives the mark.
 export function gradeCrossword(answers) {
-  if (!answers || Object.keys(answers).length !== 2) return null;
+  const early = answers?.finishEarly === true;
+  if (!answers || Object.keys(answers).length !== (early ? 3 : 2)) return null;
   const round = puzzle(answers.id);
   const { letters } = answers;
   if (!round || typeof letters !== 'string' || letters.length !== round.cells.length ||
-      /[^A-Z]/.test(letters)) return null;
+      /[^A-Z.]/.test(letters) || letters.includes('.') !== early) return null;
   round.letters = letters;
   return { score: round.words.filter(w => correct(round, w)).length, total: round.words.length };
 }

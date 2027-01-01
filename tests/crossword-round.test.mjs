@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clues, grids } from '../assets/crossword-bank.mjs';
-import { puzzle, newPuzzle, selectSquare, selectWord, typeLetters, erase, move, filled, correct, gradeCrossword } from '../assets/crossword-round.mjs';
+import { puzzle, newPuzzle, selectSquare, selectWord, typeLetters, erase, move, filled, correct, crosswordAnswers, gradeCrossword } from '../assets/crossword-round.mjs';
 
 for (const [id, layout] of grids.entries()) {
   test('grid ' + id + ' has only valid clue runs, shared letters, connected words and ordered starts', () => {
@@ -33,6 +33,27 @@ for (const [id, layout] of grids.entries()) {
     assert.deepEqual(starts.map(c=>c.number),starts.map((_,i)=>i+1));
   });
 
+  test('grid ' + id + ' saves only correct words on an intentional early finish', () => {
+    const r = puzzle(id);
+    assert.deepEqual(gradeCrossword(crosswordAnswers(r,true)),{score:0,total:8});
+    for (const word of [r.words[1],r.words[3]]) {
+      for (const i of word.squares) r.letters[i] = r.cells[i].letter;
+    }
+    r.letters[r.words[0].squares[0]] = 'Z';
+    const early = crosswordAnswers(r,true);
+    assert.equal(early.letters.length,r.cells.length);
+    assert.deepEqual(gradeCrossword(early),{score:2,total:8});
+    assert.equal(gradeCrossword(crosswordAnswers(r)),null);
+    for (const bad of [
+      {...early,score:8},{...early,finishEarly:1},{...early,finishEarly:false},
+      {...early,letters:early.letters.slice(1)},{...early,letters:early.letters.replace('.',' ')},
+      {...early,letters:r.cells.map(c=>c.letter).join('')}
+    ]) assert.equal(gradeCrossword(bad),null);
+    r.letters = r.cells.map(c=>c.letter);
+    r.letters[r.cells.findIndex(c=>c.words.length===2)] = '';
+    assert.deepEqual(gradeCrossword(crosswordAnswers(r,true)),{score:6,total:8});
+  });
+
   test('grid ' + id + ' can be completed from one focused input with no individual cell clicks', () => {
     const r = puzzle(id);
     for (const word of r.words) {
@@ -40,7 +61,8 @@ for (const [id, layout] of grids.entries()) {
       assert.ok(filled(r,word));
       assert.ok(correct(r,word));
     }
-    const data = {id,letters:r.letters.join('')};
+    const data = crosswordAnswers(r);
+    assert.deepEqual(data,{id,letters:r.letters.join('')});
     assert.deepEqual(gradeCrossword(data),{score:8,total:8});
     const crossing = r.cells.findIndex(c=>c.words.length===2);
     r.letters[crossing] = 'Z';
