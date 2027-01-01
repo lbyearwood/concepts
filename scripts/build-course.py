@@ -169,13 +169,16 @@ def new_topic(unit, topic, deck=None):
 '''
 
 
-def activity_menu_page(html):
-    """Keep the existing lesson and expose the planned activities as placeholders."""
+def activity_menu_page(html, shoot=None):
+    """Preserve school slides and enable only the configured activity pilots."""
+    if shoot is None:
+        shoot = 'class="shoot-launch ' in html
     icons = {
         "slides": '<path d="M3 4h26v18H3zM16 22v6M9 29l7-3 7 3"/><path d="m13 9 8 4-8 4z" fill="currentColor" stroke="none"/>',
         "crossword": '<path d="M4 4h24v24H4zM4 12h24M4 20h24M12 4v24M20 4v24"/><path d="M4 4h8v8H4zM20 12h8v8h-8zM12 20h8v8h-8z" fill="currentColor"/>',
         "test": '<path d="M11 5H6v24h20V5h-5M11 3h10v5H11zM11 14h10M11 19h10M11 24h6"/>',
         "match": '<path d="M4 9h14v20H4zM14 3h14v20h-6"/><path d="M8 16h6m-3-3v6M19 9h5m-5 4h5m-5 4h5"/>',
+        "wordsearch": '<rect x="3" y="3" width="24" height="24" rx="1"/><path d="M8 8h2m4 0h2m4 0h2M8 14h2m-2 6h2"/><circle cx="19" cy="19" r="6" fill="none"/><path d="m23.5 23.5 6 6"/>',
         "target": '<circle cx="16" cy="16" r="12"/><circle cx="16" cy="16" r="6"/><path d="M16 1v6m0 18v6M1 16h6m18 0h6"/><circle cx="16" cy="16" r="1" fill="currentColor"/>',
         "quiz": '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="16" r="3"/><circle cx="6" cy="25" r="3"/><path d="M14 7h14M14 16h5M14 25h14m-6-10 2 2 5-6"/>',
     }
@@ -190,13 +193,17 @@ def activity_menu_page(html):
         ("test", "Test", "Check what you’ve learnt.", "teal"),
         ("crossword", "Crossword", "Solve clues to find the keywords.", "blue"),
         ("match", "Mix and Match", "Flip cards to match keywords to definitions.", "orange"),
-        ("target", "Shoot the answer", "Hit the target with the correct answer.", "pink"),
+        ("target", "Shoot the answer", "Shoot the bird carrying the correct answer." if shoot else "Hit the target with the correct answer.", "pink"),
+        ("wordsearch", "Wordsearch", "Read the description and find the keyword.", "sky"),
     ]
     for icon, title, description, colour in activities:
-        live = icon == "slides"
+        live = icon == "slides" or (shoot and icon == "target")
         attributes = (f' class="topic-point lesson-launch activity-card activity-{colour}"{source_attr}'
                       ' aria-label="Open lesson slides" aria-haspopup="dialog" aria-controls="lesson-modal"'
                       if live else f' class="activity-card activity-{colour}" disabled')
+        if shoot and icon == "target":
+            attributes = (' class="shoot-launch activity-card activity-pink" aria-label="Shoot the answer"'
+                          ' aria-haspopup="dialog" aria-controls="shoot-game"')
         badge = '<span class="activity-ready" aria-hidden="true">Open <span>↗</span></span>' if live else '<span class="activity-soon">Coming soon</span>'
         cards.append(f'''        <button{attributes} type="button">
           <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">{icons[icon]}</svg>{badge}</span>
@@ -218,7 +225,16 @@ def activity_menu_page(html):
         html = html.replace('concept-viewport.js?v=1', 'concept-viewport.js?v=2')
     else:
         html = html.replace('  <script src="../../assets/concept-viewport.js?v=1" defer></script>\n', '', 1)
-    stylesheet = 'topic-activities.css?v=3'
+    if shoot:
+        html = html.replace('assets/routes.js?v=1', 'assets/routes.js?v=2')
+        if 'assets/shoot-game.mjs' not in html:
+            html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/shoot-game.css?v=1">
+  <script defer src="../../assets/tutorial-typing-sound.js?v=4"></script>
+  <script type="module" src="../../assets/shoot-game.mjs?v=1"></script>
+</head>''', 1)
+        if 'id="shoot-game"' not in html:
+            html = html.replace('</body>', '  <dialog id="shoot-game" aria-labelledby="shoot-title"></dialog>\n</body>', 1)
+    stylesheet = 'topic-activities.css?v=4'
     if 'topic-activities.css' in html:
         html = re.sub(r'topic-activities\.css\?v=\d+', stylesheet, html)
     else:
@@ -346,7 +362,7 @@ def outputs():
     html = re.sub(r'(src="[^"]*/assets/)(?:selfhosted-lesson|course-lesson)\.js\?v=\d+', r'\1course-lesson.js?v=6', html)
     pages[EXISTING_TOPIC] = html
     for path in paths:
-        pages[path] = activity_menu_page(pages[path])
+        pages[path] = activity_menu_page(pages[path], shoot=path == EXISTING_TOPIC)
     for path, html in pages.items():
         if path in {'index.html', 'login.html'}:
             continue
@@ -386,6 +402,7 @@ def site_files():
                                                    'forgot-password.html', 'reset-password.html',
                                                    'verify-email.html', 'resend-verification.html']),
         'lessons': sorted('/' + path for path, html in pages.items() if 'class="lesson-modal"' in html),
+        'shoot': ['/' + EXISTING_TOPIC],
         'keywords': sorted('/' + path for path, html in pages.items() if 'class="keywords-button"' in html),
         'units': [len(unit['topics']) for unit in units],
         'programming': '/' + PROGRAMMING_PROBLEMS,

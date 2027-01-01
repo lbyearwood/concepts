@@ -159,8 +159,21 @@ maximum. Class averages give each scored student equal weight. Only
 displayed percentages are rounded, including for the red (0–50), amber
 (51–79) and green (80–100) bands.
 
-There is no public score submission endpoint. Future trusted activity
-graders call `saveActivityResult` with the verified student ID, catalogue
+**Shoot the answer** on topic 1.1 draws two random questions from each of five
+sets. A correct bird earns one point. Each question has one shot and the whole
+round shares two additional shots. A missed question earns zero. Students can
+pause, use number keys or wait for up to three passes. Wordsearch is a
+placeholder and has no score.
+
+Only a finished round posts its question IDs and shot choices to
+`/activities/shoot/complete`. The Worker checks the session visit, question set,
+unique IDs, shots and spare allowance and calculates the mark out of ten.
+A pupil cannot supply a score, pupil ID, topic or class. The question bank
+is visible for practice. This is a low-stakes revision activity. It does not
+proctor the timing of a round. Guests, teachers and pupils without a class
+can practise without a saved mark.
+
+Activity graders call `saveActivityResult` with the verified student ID, catalogue
 topic number as text, activity key, integer points and maximum, and the
 completion time in epoch milliseconds. A result belongs to memberships in
 effect when it was completed. Leaving or deleting the class removes its

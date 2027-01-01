@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 620" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#5ed5ff"/><stop offset=".64" stop-color="#bcf4ff"/><stop offset="1" stop-color="#fff9c9"/>
+    </linearGradient>
+    <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1.35" fill="#128bac" opacity=".22"/>
+    </pattern>
+    <pattern id="grass" width="62" height="33" patternUnits="userSpaceOnUse">
+      <path d="m10 16 3-7 4 6 8-3-6 8M46 28l3-5 3 6" fill="#2e985f" opacity=".52"/>
+    </pattern>
+    <g id="cloud">
+      <path fill="#d3f6ff" d="M7 68C-7 44 21 29 41 36 42 2 96-15 116 23 135 8 162 21 164 42 194 39 200 70 181 74H10Z"/>
+      <path fill="white" d="M7 62C-7 44 21 29 41 36 42 2 96-15 116 23 135 8 162 21 164 42 184 37 199 56 182 62Z"/>
+    </g>
+    <g id="pine" stroke="#176356" stroke-linejoin="round" stroke-width="4">
+      <path fill="#784843" d="M-5 0v-44H5V0Z"/>
+      <path fill="#007e67" d="M0-120-27-72h10l-19 33h17l-19 26H38L19-39h17L17-72h10Z"/>
+      <path fill="#32c487" stroke="none" d="M-2-110-23-75h10L-31-42h17L-33-16h31Z"/>
+    </g>
+    <g id="spark" fill="white"><path d="M0-13 3-3 11 0 3 3 0 13-3 3-11 0-3-3Z"/></g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1440v620H0z"/>
+  <path fill="url(#dots)" opacity=".6" d="M0 0h1440v620H0z"/>
+  <g fill="#fff" opacity=".65">
+    <path d="M1050 114h196l-8 4h-198zM221 283h151l-12 5H204zM50 81h80l-6 4H43zM754 351h87l-7 4h-88z"/>
+  </g>
+  <use href="#cloud" transform="translate(-52 94) scale(1.4)"/>
+  <use href="#cloud" transform="translate(452 54) scale(.64)"/>
+  <use href="#cloud" transform="translate(898 255) scale(.87)"/>
+  <use href="#cloud" transform="translate(1260 146) scale(1.3)"/>
+  <use href="#cloud" transform="translate(216 369) scale(.62)"/>
+  <use href="#spark" x="192" y="62"/><use href="#spark" x="782" y="123"/>
+  <use href="#spark" x="1125" y="216"/><use href="#spark" x="417" y="327"/>
+  <use href="#spark" x="85" y="330"/><use href="#spark" x="1347" y="360"/>
+  <path fill="#93d7de" d="M0 530 118 402l66 74 64-48 157 146 138-89 110 78 137-85 89 38 167-122 66 68 66-40 66 44L1440 353v267H0Z"/>
+  <path fill="#e4faff" d="m69 455 49-53 43 48-34-12-13 12-10-11-35 16m918-18 59-43 41 42-35-12-12 10-10-9Zm355-19 98-65v56l-39-19Z"/>
+  <path fill="#40c6a3" d="M0 489q147-60 352 51 90 53 214 23 246-76 440-29 246-133 434-77v163H0Z"/>
+  <path fill="#14a58f" d="M0 489q206 4 364 94l98 37H0Zm1440-32q-217 24-385 117l-121 46h506Z"/>
+  <g><use href="#pine" transform="translate(1362 560) scale(1.1)"/><use href="#pine" transform="translate(1299 550) scale(.72)"/>
+  <use href="#pine" transform="translate(45 584) scale(1.34)"/><use href="#pine" transform="translate(113 570) scale(.87)"/>
+  <use href="#pine" transform="translate(159 571) scale(.58)"/><use href="#pine" transform="translate(1190 570) scale(.5)"/>
+  <use href="#pine" transform="translate(626 585) scale(.38)"/><use href="#pine" transform="translate(654 582) scale(.48)"/></g>
+  <path fill="#b6ef51" stroke="#268968" stroke-width="4" d="M-10 548Q115 517 343 574T847 573T1191 552Q1399 490 1450 540V630H-10Z"/>
+  <path fill="#68cf51" d="M0 564q130-29 404 44t487-14q362-87 549-42v68H0Z"/>
+  <path fill="url(#grass)" d="M0 564q130-29 404 44t487-14q362-87 549-42v68H0Z"/>
+</svg>

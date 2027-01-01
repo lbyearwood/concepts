@@ -144,6 +144,9 @@ export const catalogue = {
     "/courses/gcse-computer-science/8-4-computer-misuse-and-copyright.html",
     "/courses/gcse-computer-science/8-5-software-licensing.html"
   ],
+  "shoot": [
+    "/courses/gcse-computer-science/1-1-variables-constants-data-types-casting.html"
+  ],
   "keywords": [
     "/concepts/algorithms/linear-search.html",
     "/concepts/memory-management/virtual-memory.html",

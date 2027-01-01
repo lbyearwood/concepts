@@ -1,0 +1,62 @@
+import { drawRound, SPARES, PASSES } from './shoot-1-1.mjs';
+
+export function newRound(random = Math.random) {
+  return { questions: drawRound(random), index: 0, score: 0, spares: SPARES, answers: [], outcome: null };
+}
+
+// One initial shot belongs to each question. Only a second or third shot
+// consumes a spare. Passing or skipping cannot bank the initial shot.
+export function fire(round, choice) {
+  if (round.outcome) return false;
+  const q = round.questions[round.index];
+  const row = round.answers[round.index] ??= { id: q.id, shots: [] };
+  if (choice !== null && (!q.options.includes(choice) || row.shots.includes(choice))) return false;
+  if (row.shots.length) {
+    if (!round.spares) return false;
+    round.spares--;
+  }
+  row.shots.push(choice);
+  if (choice === q.answer) {
+    round.score++;
+    round.outcome = 'correct';
+  } else if (!round.spares) {
+    round.outcome = 'incorrect';
+  }
+  return true;
+}
+
+export function finishQuestion(round, reason) {
+  if (round.outcome) return;
+  round.answers[round.index] ??= { id: round.questions[round.index].id, shots: [] };
+  round.outcome = reason;
+}
+
+export function nextQuestion(round) {
+  if (!round.outcome || round.index === round.questions.length - 1) return false;
+  round.index++;
+  round.outcome = null;
+  return true;
+}
+
+// Each bird owns a separate flight lane. Its starting position, speed and
+// direction are independent of the answer key. Two start offstage on some
+// questions. No wrap at the end of the third crossing.
+export function flightPlan(index, roundIndex) {
+  const slot = (index * 3 + roundIndex) % 5;
+  const duration = [10100, 11300, 9200, 10800, 9800][slot];
+  const delay = [-0.43, -0.21, -0.63, -0.06, 0.12][slot] * duration;
+  return { duration, delay, right: (index + roundIndex) % 2 === 0, lane: index };
+}
+
+export function flightAt(plan, elapsed) {
+  const { duration, delay, right } = plan;
+  const interval = duration + 550;
+  const time = elapsed - delay;
+  if (time < 0) return { visible: false, gone: false };
+  const pass = Math.floor(time / interval);
+  const fraction = (time % interval) / duration;
+  if (pass >= PASSES || (pass === PASSES - 1 && fraction >= 1)) return { visible: false, gone: true };
+  if (fraction >= 1) return { visible: false, gone: false };
+  const east = pass % 2 ? !right : right;
+  return { visible: true, gone: false, pass: pass + 1, east, x: east ? fraction : 1 - fraction };
+}

@@ -1,0 +1,172 @@
+/* 1.1 bird range. Keep the topic and its original controls behind the dialog. */
+.shoot-launch { cursor:pointer; }
+#shoot-game {
+  --arcade-blue:#3900f5;
+  position:fixed; inset:12px 12px 12px calc(var(--sidebar-width) + 12px);
+  width:auto; height:auto; max-width:none; max-height:none;
+  margin:0; border:3px solid var(--ink); padding:0; color:var(--ink);
+  background:white; overflow:hidden; font:16px/1.35 Arial,Helvetica,sans-serif;
+}
+#shoot-game[open] { display:grid; grid-template-rows:auto 6px auto minmax(0,1fr) auto; }
+#shoot-game::backdrop { background:rgb(16 18 35 / .48); }
+#shoot-game [hidden] { display:none !important; }
+#shoot-game button { touch-action:manipulation; border-radius:0; font:inherit; color:inherit; font-weight:800; }
+#shoot-game button:focus-visible { outline:3px solid var(--ink); outline-offset:3px; }
+#shoot-game .hunt-bar button:focus-visible { outline-color:var(--yellow); }
+.hunt-sr { position:absolute; height:1px; width:1px; clip-path:inset(50%); overflow:hidden; }
+.hunt-bar,.hunt-score,.hunt-spares,.hunt-bar h2,.hunt-footer,#hunt-ammo,
+#shoot-game :is(.hunt-icon,.hunt-next,.hunt-resume) { display:flex; align-items:center; gap:10px; }
+.hunt-bar { padding:12px 18px; color:white; background:var(--arcade-blue); }
+.hunt-bar h2 { margin:0 auto 0 0; font-size:clamp(20px,2vw,30px); line-height:1.1; letter-spacing:-.035em; }
+.hunt-bar svg,.hunt-footer svg,.hunt-resume svg { width:22px; height:22px; flex:none; }
+.hunt-bar h2 svg { color:var(--yellow); width:32px; height:32px; }
+.hunt-score,.hunt-spares { gap:6px; font-size:17px; font-weight:800; white-space:nowrap; }
+.hunt-score { font-variant-numeric:tabular-nums; }
+.hunt-score svg { color:var(--ink); width:26px; height:26px; }
+.hunt-spares { border-left:1px solid #ffffff82; padding-left:16px; margin:0 12px 0 6px; }
+#hunt-ammo { gap:5px; }
+#hunt-ammo i { width:10px; height:21px; display:block; position:relative; border:1.5px solid white; border-radius:6px 6px 1px 1px; }
+#hunt-ammo i::after { position:absolute; content:""; inset:auto -2px 2px; height:2px; background:var(--arcade-blue); }
+#hunt-ammo .loaded { background:var(--yellow); border-color:var(--yellow); }
+#hunt-ammo .spent { opacity:.48; }
+.hunt-bar button { min-height:40px; padding:6px 14px; border:2px solid white; background:var(--pink); }
+#shoot-game .hunt-icon { background:transparent; justify-content:center; padding:6px; min-width:40px; }
+#shoot-game .hunt-bar button:hover:not(:disabled) { background:white; color:var(--arcade-blue); }
+.hunt-bar button:disabled { opacity:.5; cursor:default; }
+.hunt-progress { display:flex; gap:2px; background:white; }
+.hunt-progress i { flex:1; background:#ddddef; }
+.hunt-progress .won { background:#07b481; }
+.hunt-progress .lost { background:var(--pink); }
+.hunt-question { padding:clamp(9px,1.7vh,18px) 22px; text-align:center; border-bottom:2px solid var(--ink); }
+.hunt-index { margin:0 0 4px; font:bold 13px Arial,sans-serif; text-transform:uppercase; letter-spacing:.09em; color:var(--pink); }
+.hunt-question h3 { margin:0 auto; max-width:1050px; font-size:clamp(19px,1.78vw,30px); line-height:1.25; letter-spacing:-.018em; outline:none; text-wrap:balance; }
+.hunt-question code { white-space:nowrap; font:700 .94em/1.1 Consolas,monospace; color:#3518bf; background:#eeebff; padding:1px 4px; }
+.hunt-sky {
+  position:relative; isolation:isolate; min-height:0; overflow:hidden;
+  background:#96e9ff url("shoot-valley.svg") center / 100% 100% no-repeat;
+  user-select:none; touch-action:manipulation; cursor:crosshair;
+  cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' fill='none'%3E%3Cg id='r'%3E%3Ccircle cx='17' cy='17' r='11'/%3E%3Cpath d='M17 0v11m0 12v11M0 17h11m12 0h11'/%3E%3C/g%3E%3Cuse href='%23r' stroke='white' stroke-width='4'/%3E%3Cuse href='%23r' stroke='%23101223' stroke-width='2'/%3E%3Ccircle cx='17' cy='17' r='2' fill='%23da0050'/%3E%3C/svg%3E") 17 17, crosshair;
+}
+.hunt-sun { position:absolute; top:9%; right:8%; width:clamp(48px,8vw,108px); aspect-ratio:1; background:#ffef52; border:4px solid #fff58a; border-radius:50%; box-shadow:0 0 0 12px #fffb9b55,0 0 0 25px #fff8a233; z-index:-1; }
+.hunt-flock { position:absolute; inset:1.5% 0 6%; }
+.hunt-lane { position:absolute; width:100%; height:var(--lane); pointer-events:none; }
+.hunt-target {
+  position:absolute; inset:0 auto auto 0; height:100%; max-width:96%; width:max-content; margin:0;
+  border:0; padding:0; background:none; cursor:inherit; pointer-events:auto; will-change:transform;
+  -webkit-tap-highlight-color:transparent;
+}
+.hunt-target.falling { pointer-events:none; }
+.hunt-target:disabled { cursor:default; }
+.bird-0 { --plume:#ff5374; --shade:#cf164e; --paper:#ffe7ee; }
+.bird-1 { --plume:#207aff; --shade:#2642bc; --paper:#dfedff; }
+.bird-2 { --plume:#ffbe25; --shade:#f4761f; --paper:#fff4c3; }
+.bird-3 { --plume:#15d2a9; --shade:#078785; --paper:#defff2; }
+.bird-4 { --plume:#c393ff; --shade:#784ad4; --paper:#f1e7ff; }
+.hunt-carrier { position:relative; display:flex; justify-content:center; align-items:center; height:100%; gap:0; pointer-events:none; }
+.hunt-target.west .hunt-carrier { flex-direction:row-reverse; }
+.hunt-target.west .flier { transform:scaleX(-1); }
+.flier { height:91%; width:auto; max-height:132px; flex:none; order:2; overflow:visible; filter:drop-shadow(0 3px 0 #10122326); }
+.near-wing,.far-wing { transform-origin:64px 53px; animation:wing-beat .52s ease-in-out infinite alternate; }
+.far-wing { animation-delay:-.21s; }
+.bird-1 .near-wing,.bird-4 .near-wing { animation-duration:.44s; }
+@keyframes wing-beat { from { transform:rotate(9deg); } to { transform:rotate(-56deg); } }
+.hunt-banner { background:white; border:2.5px solid var(--ink); box-shadow:0 3px 0 var(--ink); display:flex; align-items:stretch; position:relative; white-space:nowrap; font-size:clamp(16px,1.6vw,24px); line-height:1.12; }
+.hunt-banner kbd { display:grid; place-items:center; padding:0 .42em; border-right:2px solid var(--ink); background:var(--paper); font:900 .84em Arial,sans-serif; }
+.hunt-banner span { display:block; padding:.29em .56em; }
+.hunt-banner::after { position:absolute; z-index:-1; top:34%; height:30%; width:26px; right:-25px; content:""; border-block:2px solid var(--ink); transform:skewY(-8deg); }
+.west .hunt-banner::after { right:auto; left:-25px; transform:skewY(8deg); }
+.hunt-target:is(:hover,:focus-visible):not(:disabled) .hunt-banner { background:var(--yellow); }
+.hunt-sky.paused, .hunt-sky.resolved { cursor:default; }
+.paused *, .resolved * { animation-play-state:paused; }
+#shoot-game .hunt-resume { position:absolute; bottom:6px; left:50%; transform:translateX(-50%); padding:8px 16px; border:2px solid var(--ink); background:var(--yellow); box-shadow:3px 3px 0 var(--ink); color:var(--ink); cursor:pointer; }
+.resolved .hunt-target:not(.solution,.falling) { opacity:.36; }
+.hunt-target.solution .hunt-banner { background:var(--lime); }
+#shoot-game .hunt-target.falling .hunt-carrier { animation:fall-away .76s cubic-bezier(.4,0,.88,.55) forwards; }
+#shoot-game .hunt-target.falling .flier { animation:none; }
+.hunt-target.falling::after { content:""; position:absolute; inset:50% auto auto 50%; width:20px; height:20px; margin:-10px; background:#fff046; clip-path:polygon(50% 0,61% 33%,95% 16%,78% 47%,100% 66%,67% 65%,65% 100%,46% 78%,17% 100%,25% 62%,0 53%,31% 39%,17% 8%,44% 29%); animation:shot-spark .5s ease-out forwards; }
+.hunt-mark { position:absolute; border-radius:50%; width:28px; height:28px; margin:-14px; border:3px solid white; pointer-events:none; animation:shot-spark .32s ease-out forwards; }
+@keyframes fall-away { 0% { transform:none; } 20% { transform:translateY(-9%) rotate(11deg); } 100% { transform:translateY(110vh) rotate(205deg); } }
+@keyframes shot-spark { from { transform:scale(.2); } 50% { opacity:1; } to { transform:scale(4); opacity:0; } }
+.hunt-footer { padding:12px 18px; border-top:2px solid var(--ink); min-height:78px; gap:14px; }
+.hunt-info { flex:1; font-size:clamp(15px,1.25vw,18px); }
+.hunt-info strong { font-weight:900; }
+.hunt-info.won strong { color:#006a4b; }
+.hunt-info.lost strong { color:#b00044; }
+.hunt-info.won strong::before { content:'✓ '; }
+.hunt-info.lost strong::before { content:'✕ '; }
+.hunt-save { display:block; margin-top:2px; font-size:13px; font-weight:700; color:var(--arcade-blue); }
+#shoot-game .hunt-next,#shoot-game .hunt-retry { justify-content:center; min-height:44px; padding:9px 17px; border:2px solid var(--ink); background:var(--pink); color:white; }
+#shoot-game .hunt-next:hover { background:var(--arcade-blue); }
+#shoot-game .hunt-retry { background:var(--yellow); color:var(--ink); }
+.finished .hunt-question h3 { font-size:clamp(38px,5vh,60px); line-height:1; }
+.finished .hunt-index { font-size:17px; }
+@media (max-width:1024px), (max-height:520px) {
+  #shoot-game { inset:0; border:0; }
+}
+@media (max-width:740px), (max-height:600px) {
+  .hunt-bar { padding:8px 10px; gap:7px; }
+  .hunt-bar h2 { font-size:18px; gap:6px; }
+  .hunt-bar h2 svg { width:24px; height:24px; }
+  .hunt-spares,.hunt-score { font-size:15px; gap:4px; }
+  .hunt-spares { padding-left:8px; margin:0 4px 0 0; }
+  .hunt-question { padding:8px 12px; }
+  .hunt-question h3 { font-size:18px; }
+  .hunt-index { font-size:11px; }
+  .hunt-footer { min-height:66px; padding:9px 12px; gap:7px; }
+  .hunt-info { font-size:14px; }
+  #shoot-game .hunt-next { padding:7px 11px; gap:6px; }
+  .hunt-banner { font-size:16px; box-shadow:0 2px 0 var(--ink); }
+}
+@media (max-width:580px) and (min-height:471px), (max-width:489px) {
+  .hunt-bar { display:grid; grid-template-columns:auto 1fr auto auto auto; grid-template-rows:auto auto; gap:5px; }
+  .hunt-bar h2 { grid-column:1/3; }
+  .hunt-bar h2 svg { display:none; }
+  .hunt-bar button { grid-row:1/3; padding:5px 8px; }
+  .hunt-pause { grid-column:3; }
+  .hunt-audio { grid-column:4; }
+  .hunt-close { grid-column:5; }
+  .hunt-spares,.hunt-score { font-size:13px; }
+  .hunt-score svg { width:18px; height:18px; }
+  #hunt-ammo i { width:7px; height:15px; }
+  .hunt-sky { background-size:170% 100%; }
+  .flier { max-height:74px; }
+  .hunt-banner { font-size:16px; }
+  .hunt-footer { min-height:80px; }
+  .hunt-next svg { display:none; }
+  .hunt-question h3 { font-size:17px; }
+}
+@media (max-height:470px) {
+  #shoot-game[open] { grid-template-rows:auto 3px auto minmax(0,1fr) auto; }
+  .hunt-bar { padding:4px 8px; gap:6px; }
+  .hunt-bar h2 { font-size:16px; }
+  .hunt-bar button,#shoot-game .hunt-icon { min-height:32px; min-width:32px; padding:4px 7px; font-size:14px; }
+  .hunt-bar svg { height:18px; width:18px; }
+  .hunt-question { padding:4px 10px; }
+  .hunt-question h3 { font-size:16px; }
+  .hunt-index { font-size:10px; margin:0 0 2px; }
+  .hunt-footer { min-height:46px; padding:5px 9px; }
+  .hunt-info,.hunt-banner { font-size:14px; }
+  #shoot-game .hunt-next { padding:4px 8px; min-height:34px; }
+  .finished .hunt-question h3 { font-size:28px; }
+}
+.short .flier { height:100%; }
+.short .hunt-banner { font-size:clamp(12px,calc(var(--lane) * .41),15px); box-shadow:0 1px 0 var(--ink); border-width:2px; }
+.short .hunt-banner span { padding:.14em .52em; }
+@media (max-height:370px) {
+  .hunt-footer { min-height:40px; padding-block:3px; }
+  .hunt-info { font-size:13px; }
+  .hunt-bar h2 svg { display:none; }
+}
+@media (max-width:360px) {
+  .hunt-bar h2 { font-size:15px; }
+  .hunt-bar { padding-inline:6px; }
+  #shoot-game .hunt-icon { min-width:36px; }
+  .hunt-question { padding:6px 8px; }
+  .hunt-question h3 { font-size:16px; }
+  .hunt-info { font-size:13px; }
+  .hunt-footer { min-height:64px; padding:6px 8px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #shoot-game .flier *,#shoot-game .hunt-target.falling .hunt-carrier,#shoot-game .hunt-target.falling::after { animation:none; }
+  .hunt-target.falling { visibility:hidden !important; }
+}

@@ -24,6 +24,9 @@ test('every published screen and catalogue dialog loads the router and has an al
     check(path);
   }
   for (const path of catalogue.lessons) check(path + '#slides');
+  assert.equal(catalogue.shoot.length, 1);
+  check(catalogue.shoot[0] + '#shoot-the-answer');
+  assert.equal(allowedRoute(catalogue.lessons.find(p => p !== catalogue.shoot[0]) + '#shoot-the-answer'), false);
   for (const path of catalogue.keywords) check(path + '#keywords');
   for (const [id, key] of Object.entries(catalogue.problems)) {
     const [level, category] = key.split('/');

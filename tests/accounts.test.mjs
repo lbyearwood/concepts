@@ -1125,3 +1125,34 @@ test('verification pages strip tokens before routing and wait for explicit confi
   assert.ok(script.indexOf("addEventListener('submit'") < script.indexOf("api('/email/verify'"));
   assert.doesNotMatch(script, /sessionStorage|localStorage|console\./);
 });
+
+test('Shoot the answer marks only a full 1.1 round for the same enrolled student and visit', async t => {
+  const { call, teacher } = fixture(t);
+  const owner = await teacher();
+  const group = (await call('/classes', { name:'1.1 test' }, owner)).body;
+  const player = await call('/register', post);
+  const session = await call('/session', null, player.cookie);
+  const visit = session.headers.get('X-CSR-Visit');
+  const { drawRound } = await import('../assets/shoot-1-1.mjs');
+  const questions = drawRound();
+  const answers = questions.map((q,i) => ({ id:q.id, shots:i < 7 ? [q.answer] : [] }));
+  const submit = (data, cookie = player.cookie) => call('/activities/shoot/complete', data, cookie);
+  const results = async () => (await call('/students/results', null, player.cookie)).body.results;
+  assert.equal((await submit({ visit, answers }, '')).status, 401);
+  assert.equal((await submit({ visit, answers })).body.saved, false);
+  await call('/classes/join', { code:group.code }, player.cookie);
+  assert.equal((await submit({ visit:'different', answers })).status, 401);
+  assert.equal((await submit({ visit, answers, score:10 })).status, 400);
+  assert.equal((await submit({ visit, answers:answers.slice(0,9) })).status, 400);
+  assert.deepEqual(await results(), []);
+  assert.deepEqual((await submit({ visit, answers })).body, { saved:true, score:7, total:10 });
+  const expected = [{ topic:'1.1', activity:'shoot', score:7, total:10 }];
+  assert.deepEqual(await results(), expected);
+  const book = await call('/classes/markbook', { classId:group.id, unit:1 }, owner);
+  assert.deepEqual(book.body.students[0].results, expected);
+  const noHits = answers.map(r => ({ ...r, shots:[] }));
+  assert.equal((await submit({ visit, answers:noHits })).status, 200);
+  assert.equal((await results())[0].score, 0);
+  await call('/logout', {}, player.cookie);
+  assert.equal((await submit({ visit, answers })).status, 401);
+});

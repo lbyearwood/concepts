@@ -36,12 +36,17 @@ class NavigationTests(unittest.TestCase):
                 tags = Tags(html).tags
                 cards = [a for t, a in tags if t == 'button' and 'activity-card' in a.get('class', '').split()]
                 titles = re.findall(r'<span class="activity-card-title">([^<]+)</span>', html)
-                self.assertEqual(titles, ['Slides', 'Quiz', 'Test', 'Crossword', 'Mix and Match', 'Shoot the answer'])
+                self.assertEqual(titles, ['Slides', 'Quiz', 'Test', 'Crossword', 'Mix and Match', 'Shoot the answer', 'Wordsearch'])
                 self.assertEqual(len(cards), len(titles))
-                self.assertEqual(html.count('class="activity-soon">Coming soon'), len(cards) - 1)
+                pilot = topic['file'] == course.EXISTING_TOPIC.split('/')[-1]
+                self.assertEqual(html.count('class="activity-soon">Coming soon'), len(cards) - 1 - int(pilot))
+                self.assertEqual(html.count('id="shoot-game"'), int(pilot))
+                self.assertEqual(html.count('assets/shoot-game.mjs?'), int(pilot))
+                self.assertIn('Read the description and find the keyword.', html)
+                self.assertIn('disabled', cards[6])
                 self.assertEqual(html.count('class="activity-card-top"><svg'), len(cards))
                 self.assertEqual(html.count('topic-activities.css?'), 1)
-                self.assertEqual([a for a in cards if 'disabled' not in a], [cards[0]])
+                self.assertEqual([a for a in cards if 'disabled' not in a], [cards[0], cards[5]] if pilot else [cards[0]])
                 self.assertEqual([a for a in cards if 'lesson-launch' in a['class'].split()], [cards[0]])
                 self.assertEqual(cards[0]['aria-controls'], 'lesson-modal')
                 self.assertEqual(cards[0]['data-lesson-src'], topic['lessonSrc'])

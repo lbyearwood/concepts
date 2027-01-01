@@ -1,12 +1,14 @@
+import { gradeRound, TOPIC } from '../assets/shoot-1-1.mjs';
 import { allowedRoute, historyPage, recordEvent } from './history.mjs';
 import { expireUnverified, queueVerification, requestVerification, verifyEmail } from './verification.mjs';
 import { verifyChallenge } from './challenge.mjs';
-import { requestReset, resetPassword, authenticate, changeStudent, currentUser, join, limit, loginSalt, Problem, profile, signOut, studentResults, teacherAction } from './accounts.mjs';
+import { saveActivityResult, requestReset, resetPassword, authenticate, changeStudent, currentUser, join, limit, loginSalt, Problem, profile, signOut, studentResults, teacherAction } from './accounts.mjs';
 
 const site = 'https://csrevision.org.uk';
 const challenges = new Map([['/login', 'login'], ['/register', 'register'], ['/password/forgot', 'recovery'],
   ['/email/request', 'verification']]);
 const methods = new Map([
+  ['/activities/shoot/complete', 'POST'],
   ['/history/list', 'POST'], ['/history/events', 'POST'],
   ['/health', 'GET'], ['/session', 'GET'], ['/students/results', 'GET'], ['/login', 'POST'], ['/register', 'POST'],
   ['/logout', 'POST'], ['/classes/join', 'POST'], ['/classes', 'POST'],
@@ -92,6 +94,19 @@ async function handle(request, env, path, ctx) {
   }
   const user = await currentUser(request, env.DB);
   if (!user) throw new Problem(401, 'signed_out');
+  if (path === '/activities/shoot/complete') {
+    // A tab must never submit a completed round to a different signed-in pupil.
+    if (!user.visitId || data.visit !== user.visitId) throw new Problem(401, 'signed_out');
+    if (user.teacher) return { body: { saved: false } };
+    await limit(env.ACCOUNT_LIMIT, 'shoot:' + user.id);
+    const result = gradeRound(data.answers);
+    if (!result || Object.keys(data).some(key => !['visit', 'answers'].includes(key)))
+      throw new Problem(400, 'invalid_request');
+    const saved = await saveActivityResult(env.DB, user.id, {
+      topic: TOPIC, activity: 'shoot', ...result, completedAt: Date.now()
+    });
+    return { body: { ...result, saved: (saved.meta ?? saved).changes > 0 } };
+  }
   if (path === '/students/save' || path === '/students/delete') {
     return { body: await changeStudent(env, user, path, data,
       (email, id) => queueVerification(env, ctx, email, id)) };
