@@ -32,7 +32,7 @@
 .login-layout.registering .password-toggle { top:1px; }
 .login-layout.registering .login-continue { margin-top:4px; }
 #account-panel, #account-notice { overflow-wrap:anywhere; }
-#account-email { margin:0 0 22px; color:var(--muted); }
+#account-panel { margin-top:16px; }
 #account-panel h2 { margin:0 0 12px; font-size:22px; }
 #account-panel h3 { margin:18px 0 6px; font-size:18px; }
 .class-list { display:grid; gap:8px; margin:0 0 14px; padding:0; list-style:none; }

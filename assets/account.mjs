@@ -87,7 +87,6 @@ function showForm(create) {
   password.value = '';
   hidePassword();
   onward.textContent = 'Continue without signing in';
-  get('account-email').textContent = '';
   get('student-classes').replaceChildren();
   get('join-form').reset();
 }
@@ -128,7 +127,6 @@ async function showAccount(user) {
   get('account-panel').hidden = false;
   heading.textContent = user.firstName + ' ' + user.surname;
   document.title = 'My account | CSRevision';
-  get('account-email').textContent = user.email;
   onward.textContent = 'Start revising';
   get('student-panel').hidden = false;
   get('student-classes').replaceChildren(...user.classes.map(group => {

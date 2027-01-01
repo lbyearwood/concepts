@@ -71,6 +71,19 @@ class HomepageTests(unittest.TestCase):
         self.assertTrue(any(t == 'a' and a.get('href') == HUB for t, a in tags))
         self.assertFalse(any(t in {'iframe', 'pre', 'code'} for t, _ in tags))
 
+    def test_signed_in_student_panel_does_not_display_the_email_address(self):
+        html = course.outputs()['login.html']
+        panel = html.split('<section id="account-panel"', 1)[1].split('</section>', 1)[0]
+        self.assertIn('id="student-classes"', panel)
+        self.assertNotIn('email', panel.lower())
+        controller = (ROOT / 'assets/account.mjs').read_text(encoding='utf-8')
+        show = controller.split('async function showAccount(user) {', 1)[1].split('\n}', 1)[0]
+        self.assertIn('form.reset()', show)
+        self.assertIn('user.firstName', show)
+        self.assertIn('user.surname', show)
+        self.assertNotIn('email', show.lower())
+        self.assertNotIn('account-email', controller)
+
     def test_teacher_dashboard_and_home_account_navigation(self):
         pages = course.outputs()
         self.assertIn('home-account.mjs', pages['index.html'])
