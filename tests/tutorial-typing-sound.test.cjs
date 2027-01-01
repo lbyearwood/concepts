@@ -49,6 +49,27 @@ test('chosen answer MP3s and the retained inactive typing recording preserve the
   }
 });
 
+test('Flip reuses its short local rustle and honours the same mute and visibility as feedback', async () => {
+  const h = harness();
+  await h.sound.unlock();
+  h.sound.cue('flip');
+  h.sound.cue('flip');
+  assert.equal(h.sources[0].buffer, h.sources[1].buffer);
+  const flip = h.sources[0].buffer.getChannelData(0);
+  assert.equal(flip.length, h.context.sampleRate * 0.15);
+  assert.ok(flip.some(sample => Math.abs(sample) > 0.1));
+  h.sound.setEnabled(false);
+  assert.ok(h.sources.every(s => s.stopped));
+  h.sound.cue('flip');
+  assert.equal(await h.sound.answer(false), false);
+  h.sound.setEnabled(true);
+  await settle();
+  h.hide();
+  h.sound.cue('flip');
+  assert.equal(h.sources.length, 2);
+  assert.equal(h.loads.length, 2);
+});
+
 test('escape whistle and three countdown beeps use the same output and mute without extra downloads', async () => {
   const h = harness();
   h.sound.cue('tick');

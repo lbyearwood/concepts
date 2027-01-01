@@ -75,17 +75,25 @@
     // Game cues share the same unlocked output, mute and cancellation as answers.
     // Build them on first use so ordinary tutorials pay no extra audio cost.
     function cue(kind) {
-      if (!visible() || (kind !== 'tick' && kind !== 'escape')) return;
+      if (!visible() || !['tick', 'escape', 'flip'].includes(kind)) return;
       const escape = kind === 'escape';
       if (escape) stop();
       try {
         if (!cues.has(kind)) {
-          const duration = escape ? 0.48 : 0.105;
+          const duration = escape ? 0.48 : kind === 'flip' ? 0.15 : 0.105;
           const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
           const samples = buffer.getChannelData(0);
-          let phase = 0;
+          let phase = 0, rustle = 0;
           for (let i = 0; i < samples.length; i++) {
             const t = i / (samples.length - 1);
+            if (kind === 'flip') {
+              // A short paper rustle with a soft tap as the card lands.
+              rustle += (random() * 2 - 1 - rustle) * (0.07 + t * 0.32);
+              const tap = Math.max(0, t - 0.62);
+              samples[i] = 0.68 * rustle * Math.sin(Math.PI * t) ** 2 +
+                0.3 * Math.sin(2 * Math.PI * 28 * tap) * Math.exp(-tap * 21);
+              continue;
+            }
             // A falling whistle for a final escape, a short steady beep per number.
             const hz = escape ? 235 + 825 * (1 - t) ** 2 : 720;
             phase += 2 * Math.PI * hz / context.sampleRate;

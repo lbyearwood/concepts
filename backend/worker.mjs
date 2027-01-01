@@ -1,4 +1,5 @@
 import { catalogue } from './routes.generated.mjs';
+import { gradeMatch, MATCH_TOPIC } from '../assets/match-round.mjs';
 import { gradeRound, TOPIC } from '../assets/shoot-1-1.mjs';
 import { allowedRoute, historyPage, recordEvent } from './history.mjs';
 import { expireUnverified, queueVerification, requestVerification, verifyEmail } from './verification.mjs';
@@ -10,7 +11,7 @@ const revisionPages = new Set(catalogue.pages.filter(path => /^\/(courses|concep
 const challenges = new Map([['/login', 'login'], ['/register', 'register'], ['/password/forgot', 'recovery'],
   ['/email/request', 'verification']]);
 const methods = new Map([
-  ['/activities/shoot/complete', 'POST'],
+  ['/activities/shoot/complete', 'POST'], ['/activities/mix-match/complete', 'POST'],
   ['/history/list', 'POST'], ['/history/events', 'POST'],
   ['/health', 'GET'], ['/session', 'GET'], ['/students/results', 'GET'], ['/login', 'POST'], ['/register', 'POST'],
   ['/logout', 'POST'], ['/classes/join', 'POST'], ['/classes', 'POST'],
@@ -96,16 +97,18 @@ async function handle(request, env, path, ctx) {
   }
   const user = await currentUser(request, env.DB);
   if (!user) throw new Problem(401, 'signed_out');
-  if (path === '/activities/shoot/complete') {
+  const matching = path === '/activities/mix-match/complete';
+  if (matching || path === '/activities/shoot/complete') {
     // A tab must never submit a completed round to a different signed-in pupil.
     if (!user.visitId || data.visit !== user.visitId) throw new Problem(401, 'signed_out');
     if (user.teacher) return { body: { saved: false } };
-    await limit(env.ACCOUNT_LIMIT, 'shoot:' + user.id);
-    const result = gradeRound(data.answers);
+    const activity = matching ? 'mix-match' : 'shoot';
+    await limit(env.ACCOUNT_LIMIT, activity + ':' + user.id);
+    const result = matching ? gradeMatch(data.answers) : gradeRound(data.answers);
     if (!result || Object.keys(data).some(key => !['visit', 'answers'].includes(key)))
       throw new Problem(400, 'invalid_request');
     const saved = await saveActivityResult(env.DB, user.id, {
-      topic: TOPIC, activity: 'shoot', ...result, completedAt: Date.now()
+      topic: matching ? MATCH_TOPIC : TOPIC, activity, ...result, completedAt: Date.now()
     });
     return { body: { ...result, saved: (saved.meta ?? saved).changes > 0 } };
   }

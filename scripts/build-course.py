@@ -169,10 +169,10 @@ def new_topic(unit, topic, deck=None):
 '''
 
 
-def activity_menu_page(html, shoot=None):
+def activity_menu_page(html, games=None):
     """Preserve school slides and enable only the configured activity pilots."""
-    if shoot is None:
-        shoot = 'class="shoot-launch ' in html
+    if games is None:
+        games = 'class="shoot-launch ' in html or 'class="match-launch ' in html
     icons = {
         "slides": '<path d="M3 4h26v18H3zM16 22v6M9 29l7-3 7 3"/><path d="m13 9 8 4-8 4z" fill="currentColor" stroke="none"/>',
         "crossword": '<path d="M4 4h24v24H4zM4 12h24M4 20h24M12 4v24M20 4v24"/><path d="M4 4h8v8H4zM20 12h8v8h-8zM12 20h8v8h-8z" fill="currentColor"/>',
@@ -193,15 +193,18 @@ def activity_menu_page(html, shoot=None):
         ("test", "Test", "Check what you’ve learnt.", "teal"),
         ("crossword", "Crossword", "Solve clues to find the keywords.", "blue"),
         ("match", "Mix and Match", "Flip cards to match keywords to definitions.", "orange"),
-        ("target", "Shoot the answer", "Shoot the bird carrying the correct answer." if shoot else "Hit the target with the correct answer.", "pink"),
+        ("target", "Shoot the answer", "Shoot the bird carrying the correct answer." if games else "Hit the target with the correct answer.", "pink"),
         ("wordsearch", "Wordsearch", "Read the description and find the keyword.", "sky"),
     ]
     for icon, title, description, colour in activities:
-        live = icon == "slides" or (shoot and icon == "target")
+        live = icon == "slides" or (games and icon in ("match", "target"))
         attributes = (f' class="topic-point lesson-launch activity-card activity-{colour}"{source_attr}'
                       ' aria-label="Open lesson slides" aria-haspopup="dialog" aria-controls="lesson-modal"'
                       if live else f' class="activity-card activity-{colour}" disabled')
-        if shoot and icon == "target":
+        if games and icon == "match":
+            attributes = (' class="match-launch activity-card activity-orange" aria-label="Mix and Match"'
+                          ' aria-haspopup="dialog" aria-controls="match-game"')
+        if games and icon == "target":
             attributes = (' class="shoot-launch activity-card activity-pink" aria-label="Shoot the answer"'
                           ' aria-haspopup="dialog" aria-controls="shoot-game"')
         badge = '<span class="activity-ready" aria-hidden="true">Open <span>↗</span></span>' if live else '<span class="activity-soon">Coming soon</span>'
@@ -225,17 +228,23 @@ def activity_menu_page(html, shoot=None):
         html = html.replace('concept-viewport.js?v=1', 'concept-viewport.js?v=2')
     else:
         html = html.replace('  <script src="../../assets/concept-viewport.js?v=1" defer></script>\n', '', 1)
-    if shoot:
-        html = html.replace('assets/routes.js?v=1', 'assets/routes.js?v=2')
+    if games:
+        html = re.sub(r'assets/routes\.js\?v=\d+', 'assets/routes.js?v=3', html)
         if 'assets/shoot-game.mjs' not in html:
             html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/shoot-game.css?v=4">
-  <script defer src="../../assets/tutorial-typing-sound.js?v=5"></script>
+  <script defer src="../../assets/tutorial-typing-sound.js?v=6"></script>
   <script type="module" src="../../assets/shoot-game.mjs?v=4"></script>
 </head>''', 1)
         html = re.sub(r'(assets/shoot-game\.(?:css|mjs))\?v=\d+', r'\1?v=4', html)
-        html = re.sub(r'(assets/tutorial-typing-sound\.js)\?v=\d+', r'\1?v=5', html)
+        html = re.sub(r'(assets/tutorial-typing-sound\.js)\?v=\d+', r'\1?v=6', html)
         if 'id="shoot-game"' not in html:
             html = html.replace('</body>', '  <dialog id="shoot-game" aria-labelledby="shoot-title"></dialog>\n</body>', 1)
+        if 'assets/match-game.mjs' not in html:
+            html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/match-game.css?v=1">
+  <script type="module" src="../../assets/match-game.mjs?v=1"></script>
+</head>''', 1)
+        if 'id="match-game"' not in html:
+            html = html.replace('</body>', '  <dialog id="match-game" aria-labelledby="match-title"></dialog>\n</body>', 1)
     stylesheet = 'topic-activities.css?v=4'
     if 'topic-activities.css' in html:
         html = re.sub(r'topic-activities\.css\?v=\d+', stylesheet, html)
@@ -364,7 +373,7 @@ def outputs():
     html = re.sub(r'(src="[^"]*/assets/)(?:selfhosted-lesson|course-lesson)\.js\?v=\d+', r'\1course-lesson.js?v=6', html)
     pages[EXISTING_TOPIC] = html
     for path in paths:
-        pages[path] = activity_menu_page(pages[path], shoot=path == EXISTING_TOPIC)
+        pages[path] = activity_menu_page(pages[path], games=path == EXISTING_TOPIC)
     for path, html in pages.items():
         if path in {'index.html', 'login.html'}:
             continue
@@ -405,6 +414,7 @@ def site_files():
                                                    'verify-email.html', 'resend-verification.html']),
         'lessons': sorted('/' + path for path, html in pages.items() if 'class="lesson-modal"' in html),
         'shoot': ['/' + EXISTING_TOPIC],
+        'match': ['/' + EXISTING_TOPIC],
         'keywords': sorted('/' + path for path, html in pages.items() if 'class="keywords-button"' in html),
         'units': [len(unit['topics']) for unit in units],
         'programming': '/' + PROGRAMMING_PROBLEMS,

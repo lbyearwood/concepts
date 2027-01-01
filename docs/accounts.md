@@ -204,6 +204,16 @@ is visible for practice. This is a low-stakes revision activity. It does not
 proctor the timing of a round. Teachers and signed-in pupils without a class
 can practise without a saved mark.
 
+Mix and Match on 1.1 uses its own protected bank. Each round shuffles six
+keywords and their six descriptions into a single deck with identical backs.
+Any two different face-down cards can be chosen.
+An incorrect choice costs one of five lives only if both cards for the first
+selection were revealed before that turn. A match stays face up. On six
+matches or the fifth lost life the browser posts the deal and the turns that
+changed it to `/activities/mix-match/complete`. The Worker replays the round
+for the same visit and grades matched pairs out of six. Closing early discards
+the attempt. Only the result is stored, with no card history.
+
 Activity graders call `saveActivityResult` with the verified student ID, catalogue
 topic number as text, activity key, integer points and maximum, and the
 completion time in epoch milliseconds. A result belongs to memberships in

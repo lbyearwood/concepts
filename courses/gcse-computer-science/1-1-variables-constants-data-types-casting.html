@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="GCSE Computer Science topic 1.1: variables, constants, data types and casting.">
-  <script src="../../assets/routes.js?v=2"></script>
+  <script src="../../assets/routes.js?v=3"></script>
   <title>1.1 Variables, constants, data types and casting | CSRevision</title>
   <link rel="stylesheet" href="../../assets/sidebar.css?v=responsive-2">
   <link rel="stylesheet" href="../../assets/colour-block.css?v=2">
@@ -17,8 +17,10 @@
   <link rel="stylesheet" href="../../assets/account-menu.css?v=1">
   <script type="module" src="../../assets/home-account.mjs?v=5"></script>
   <link rel="stylesheet" href="../../assets/shoot-game.css?v=4">
-  <script defer src="../../assets/tutorial-typing-sound.js?v=5"></script>
+  <script defer src="../../assets/tutorial-typing-sound.js?v=6"></script>
   <script type="module" src="../../assets/shoot-game.mjs?v=4"></script>
+  <link rel="stylesheet" href="../../assets/match-game.css?v=1">
+  <script type="module" src="../../assets/match-game.mjs?v=1"></script>
 </head>
 <body class="has-sidebar theme-colour-block concept-demo course-topic-page">
   <a class="skip-link" href="#main-content">Skip to content</a>
@@ -199,8 +201,8 @@
           <span class="activity-card-title">Crossword</span>
           <span class="activity-card-description">Solve clues to find the keywords.</span>
         </button>
-        <button class="activity-card activity-orange" disabled type="button">
-          <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 9h14v20H4zM14 3h14v20h-6"/><path d="M8 16h6m-3-3v6M19 9h5m-5 4h5m-5 4h5"/></svg><span class="activity-soon">Coming soon</span></span>
+        <button class="match-launch activity-card activity-orange" aria-label="Mix and Match" aria-haspopup="dialog" aria-controls="match-game" type="button">
+          <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 9h14v20H4zM14 3h14v20h-6"/><path d="M8 16h6m-3-3v6M19 9h5m-5 4h5m-5 4h5"/></svg><span class="activity-ready" aria-hidden="true">Open <span>↗</span></span></span>
           <span class="activity-card-title">Mix and Match</span>
           <span class="activity-card-description">Flip cards to match keywords to definitions.</span>
         </button>
@@ -241,5 +243,6 @@
     </div>
   </dialog>
   <dialog id="shoot-game" aria-labelledby="shoot-title"></dialog>
+  <dialog id="match-game" aria-labelledby="match-title"></dialog>
 </body>
 </html>

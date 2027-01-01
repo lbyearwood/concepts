@@ -18,13 +18,15 @@ test('public shells hold no lesson body or answer bank and keep the correct scri
   for (const path of pages) {
     const source = read(path.slice(1));
     const entry = shell(source), revision = lesson(path, source);
-    assert.doesNotMatch(entry, /data-lesson-src|docs\.google|id="problem-data"|tutorial-guide-data|<aside|<dialog|shoot-bank|<iframe/);
+    assert.doesNotMatch(entry, /data-lesson-src|docs\.google|id="problem-data"|tutorial-guide-data|<aside|<dialog|shoot-bank|match-bank|<iframe/);
     assert.match(entry, /assets\/revision\.mjs/);
     const scripts = [...source.matchAll(/<script [^>]*src="([^"]+)"/g)].map(m => m[1].split('?')[0]).slice(1);
     assert.deepEqual([...entry.matchAll(/<link data-start .+?href="([^"]+)"/g)].map(m => m[1].split('?')[0]), scripts);
     assert.match(revision, /class="revision-account"/);
     if (catalogue.shoot.includes(path)) assert.match(revision, /id="shoot-bank"/);
-    else assert.equal(revision, source);
+    if (catalogue.match.includes(path)) assert.match(revision, /id="match-bank"/);
+    else assert.doesNotMatch(revision, /id="match-bank"/);
+    if (!catalogue.shoot.includes(path) && !catalogue.match.includes(path)) assert.equal(revision, source);
   }
   assert.equal(JSON.parse(read('backend/wrangler.jsonc')).assets.run_worker_first, true);
 });
@@ -46,6 +48,11 @@ test('every published screen and catalogue dialog loads the router and has an al
   }
   for (const path of catalogue.lessons) check(path + '#slides');
   assert.equal(catalogue.shoot.length, 1);
+  assert.deepEqual(catalogue.match, catalogue.shoot);
+  const match = catalogue.match[0] + '#mix-match';
+  assert.equal(routes.diagnosticRoute(new URL(match, origin)), match);
+  check(match);
+  assert.equal(allowedRoute(catalogue.lessons.find(p => p !== catalogue.match[0]) + '#mix-match'), false);
   check(catalogue.shoot[0] + '#shoot-the-answer');
   assert.equal(allowedRoute(catalogue.lessons.find(p => p !== catalogue.shoot[0]) + '#shoot-the-answer'), false);
   for (const path of catalogue.keywords) check(path + '#keywords');

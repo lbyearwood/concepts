@@ -1198,3 +1198,39 @@ test('Shoot the answer marks only a full 1.1 round for the same enrolled student
   await call('/logout', {}, player.cookie);
   assert.equal((await submit({ visit, answers })).status, 401);
 });
+
+test('Mix and Match validates the same pupil, complete game and markbook independently of Shoot', async t => {
+  const { call, teacher } = fixture(t);
+  const owner = await teacher();
+  const group = (await call('/classes', { name:'Pairing test' }, owner)).body;
+  const player = await call('/register', post);
+  const visit = (await call('/session', null, player.cookie)).headers.get('X-CSR-Visit');
+  const { deal } = await import('../assets/match-round.mjs');
+  const { board } = deal();
+  const turns = board.filter(id => !id.endsWith('-description'))
+    .map(id => [board.indexOf(id),board.indexOf(id + '-description')]);
+  const send = (data, cookie=player.cookie) => call('/activities/mix-match/complete', data, cookie);
+  const results = async () => (await call('/students/results', null, player.cookie)).body.results;
+  const win = { visit, answers:{ board, turns } };
+  const partial = { visit, answers:{ board, turns:turns.slice(0,5) } };
+  assert.equal((await send(win,'')).status,401);
+  assert.equal((await send(win)).body.saved,false);
+  await call('/classes/join', { code:group.code }, player.cookie);
+  assert.equal((await send({...win,visit:'changed'})).status,401);
+  assert.equal((await send({...win,score:6})).status,400);
+  assert.equal((await send(partial)).status,400);
+  assert.deepEqual(await results(), []);
+  const [a,b] = turns;
+  const miss = [a[0],b[1]];
+  const loss = { visit, answers:{board, turns:[turns[2],miss,[b[0],a[1]],...Array(5).fill(miss)]} };
+  assert.deepEqual((await send(loss)).body, {saved:true,score:1,total:6});
+  assert.deepEqual(await results(), [{topic:'1.1',activity:'mix-match',score:1,total:6}]);
+  assert.deepEqual((await send(win)).body, {saved:true,score:6,total:6});
+  assert.equal((await send(partial)).status,400);
+  const expected = [{topic:'1.1',activity:'mix-match',score:6,total:6}];
+  assert.deepEqual(await results(), expected);
+  const book = await call('/classes/markbook',{classId:group.id,unit:1},owner);
+  assert.deepEqual(book.body.students[0].results,expected);
+  await call('/logout',{},player.cookie);
+  assert.equal((await send(win)).status,401);
+});
