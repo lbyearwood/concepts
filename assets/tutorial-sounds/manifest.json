@@ -30,5 +30,14 @@
       "active": true
     }
   },
+  "gameCelebration": {
+    "source": "Original crowd cheer generated with Sound for CSRevision, 1 January 2027. Gain raised by 4 dB before MP3 encoding.",
+    "file": "game-win-cheer.mp3",
+    "bytes": 52772,
+    "sha256": "43e3e15e78b1a95b453312eff69a11b4338e7ce7750d47dac49f5e362acb9f1d",
+    "duration": 2.5,
+    "sampleRate": 48000,
+    "channels": 2
+  },
   "typingPlayback": "Original locally generated 18ms character clicks; supplied typing MP3 retained but inactive"
 }

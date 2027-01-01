@@ -5,20 +5,21 @@
   const soundFiles = Object.freeze({
     typing: 'dragon-studio-keyboard-typing-sound-effect-335503.mp3',
     correct: 'dragon-studio-correct-472358.mp3',
-    incorrect: 'universfield-wrong-answer-126515.mp3'
+    incorrect: 'universfield-wrong-answer-126515.mp3',
+    cheer: 'game-win-cheer.mp3'
   });
   async function fetchBuffer(url, context) {
     const response = await fetch(url);
     if (!response.ok) throw new Error('Sound unavailable');
     return context.decodeAudioData(await response.arrayBuffer());
   }
-  function createTypingSound({ createContext, baseUrl, loadBuffer = fetchBuffer, isVisible = () => true, onChange = () => {}, random = Math.random, now = () => performance.now() }) {
+  function createTypingSound({ createContext, baseUrl, includeCheer = false, loadBuffer = fetchBuffer, isVisible = () => true, onChange = () => {}, random = Math.random, now = () => performance.now() }) {
     let context = null, gains = null, typingBuffer = null, buffers = new Map(), decoded = new Map(), enabled = true, unavailable = false, generation = 0;
     let played = 0, answersPlayed = 0, lastAnswer = '', errorKind = '', lastAnswerWaitMs = null;
     const sources = new Set(), typingSources = new Set(), cues = new Map();
     const report = () => onChange({ enabled, unavailable, ready: context?.state === 'running', played, answersPlayed, lastAnswer,
       typingActive: typingSources.size > 0, activeEffects: sources.size, errorKind, buffersReady: decoded.size,
-      answerBuffersReady: decoded.size, typingBufferReady: !!typingBuffer,
+      answerBuffersReady: decoded.size - Number(decoded.has('cheer')), typingBufferReady: !!typingBuffer,
       lastAnswerWaitMs, lastAnswerFile: lastAnswer ? soundFiles[lastAnswer] : '' });
     const visible = () => enabled && isVisible() && context?.state === 'running';
     function stopSource(source) {
@@ -37,7 +38,10 @@
       }
       return buffers.get(kind);
     }
-    function preload() { for (const kind of ['correct', 'incorrect']) void bufferFor(kind).catch(() => {}); }
+    function preload() {
+      for (const kind of ['correct', 'incorrect']) void bufferFor(kind).catch(() => {});
+      if (includeCheer) void bufferFor('cheer').catch(() => {});
+    }
     async function unlock() {
       if (!enabled) return false;
       try {
@@ -113,11 +117,21 @@
       } catch (_) { errorKind = 'typing'; report(); }
     }
     function playAnswer(kind, buffer, startedAt) {
+      if (kind === 'cheer') {
+        // A cold download must not produce a late cheer after the celebration.
+        return now() - startedAt < 1000 && !!play(kind, buffer);
+      }
       if (!play(kind, buffer)) return false;
       answersPlayed++; lastAnswer = kind; errorKind = ''; lastAnswerWaitMs = Math.max(0, now() - startedAt); report(); return true;
     }
-    function answer(correct) {
-      stop(); const request = generation, kind = correct ? 'correct' : 'incorrect', startedAt = now();
+    function answer(correct, won = false) {
+      // The answer and cheer share one cancellation token and the same mute.
+      stop();
+      if (correct && won && includeCheer) void recording('cheer');
+      return recording(correct ? 'correct' : 'incorrect');
+    }
+    function recording(kind) {
+      const request = generation, startedAt = now();
       if (!enabled || !isVisible()) return Promise.resolve(false);
       try {
         if (visible() && decoded.has(kind)) return Promise.resolve(playAnswer(kind, decoded.get(kind), startedAt));

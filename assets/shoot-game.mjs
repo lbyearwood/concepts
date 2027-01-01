@@ -1,3 +1,4 @@
+import { createCelebration } from './game-celebration.mjs?v=1';
 import { api } from './account-api.mjs?v=5';
 import { onSessionChange } from './account-session.mjs?v=1';
 import { newRound, startRound, fire, birdEscaped, complete, advanceFeedback, countdownNumber, flightAt, flightPlan, BIRD_KEYS } from './shoot-round.mjs?v=4';
@@ -7,6 +8,7 @@ import { bird, icon } from './shoot-art.mjs';
 const launch = document.querySelector('.shoot-launch');
 const game = document.getElementById('shoot-game');
 const routes = window.CSRRoutes;
+const celebration = createCelebration(game);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const find = selector => game.querySelector(selector);
 const make = (tag, cls, text) => {
@@ -59,6 +61,7 @@ const countdown = find('.hunt-countdown');
 const score = find('#hunt-points'), ammo = find('#hunt-ammo'), progress = find('.hunt-progress');
 const sound = window.CSRTutorialTypingSound.createTypingSound({
   createContext: () => new AudioContext(),
+  includeCheer: true,
   baseUrl: new URL('./tutorial-sounds/', import.meta.url),
   isVisible: () => game.open && !document.hidden && !paused
 });
@@ -253,7 +256,8 @@ function shoot(target) {
     target.el.classList.add('falling');
   }
   updateScore();
-  void sound.answer(round.outcome === 'correct');
+  const won = complete(round) && celebration.finish(round, round.score, LENGTH);
+  void sound.answer(round.outcome === 'correct', won);
   if (round.outcome) return reveal();
   footer.hidden = false;
   info.className = 'hunt-info lost';
@@ -285,6 +289,7 @@ async function save(attempt) {
 }
 
 function prepareRound() {
+  celebration.clear();
   game.classList.remove('finished');
   saving = false;
   round = newRound();

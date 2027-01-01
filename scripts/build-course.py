@@ -230,19 +230,23 @@ def activity_menu_page(html, games=None):
         html = html.replace('  <script src="../../assets/concept-viewport.js?v=1" defer></script>\n', '', 1)
     if games:
         html = re.sub(r'assets/routes\.js\?v=\d+', 'assets/routes.js?v=3', html)
+        if 'assets/game-celebration.css' not in html:
+            html = html.replace('</head>', '  <link rel="stylesheet" href="../../assets/game-celebration.css?v=1">\n</head>', 1)
         if 'assets/shoot-game.mjs' not in html:
             html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/shoot-game.css?v=4">
-  <script defer src="../../assets/tutorial-typing-sound.js?v=6"></script>
-  <script type="module" src="../../assets/shoot-game.mjs?v=4"></script>
+  <script defer src="../../assets/tutorial-typing-sound.js?v=7"></script>
+  <script type="module" src="../../assets/shoot-game.mjs?v=5"></script>
 </head>''', 1)
-        html = re.sub(r'(assets/shoot-game\.(?:css|mjs))\?v=\d+', r'\1?v=4', html)
-        html = re.sub(r'(assets/tutorial-typing-sound\.js)\?v=\d+', r'\1?v=6', html)
+        html = re.sub(r'(assets/shoot-game\.css)\?v=\d+', r'\1?v=4', html)
+        html = re.sub(r'(assets/shoot-game\.mjs)\?v=\d+', r'\1?v=5', html)
+        html = re.sub(r'(assets/tutorial-typing-sound\.js)\?v=\d+', r'\1?v=7', html)
         if 'id="shoot-game"' not in html:
             html = html.replace('</body>', '  <dialog id="shoot-game" aria-labelledby="shoot-title"></dialog>\n</body>', 1)
         if 'assets/match-game.mjs' not in html:
             html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/match-game.css?v=1">
-  <script type="module" src="../../assets/match-game.mjs?v=1"></script>
+  <script type="module" src="../../assets/match-game.mjs?v=2"></script>
 </head>''', 1)
+        html = re.sub(r'(assets/match-game\.mjs)\?v=\d+', r'\1?v=2', html)
         if 'id="match-game"' not in html:
             html = html.replace('</body>', '  <dialog id="match-game" aria-labelledby="match-title"></dialog>\n</body>', 1)
     stylesheet = 'topic-activities.css?v=4'

@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const { createTypingSound, soundFiles } = require('../assets/tutorial-typing-sound.js');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-function harness() {
+function harness(includeCheer = false) {
   let visible = true, creates = 0;
   const sources = [], states = [], loads = [], samples = [];
   const context = {
@@ -21,7 +21,7 @@ function harness() {
     async resume() { this.state = 'running'; }, async close() { this.state = 'closed'; }
   };
   const settings = { loader: async url => ({ url }) };
-  const sound = createTypingSound({ createContext: () => { creates++; return context; },
+  const sound = createTypingSound({ includeCheer, createContext: () => { creates++; return context; },
     baseUrl: 'https://example.test/assets/tutorial-sounds/',
     loadBuffer: (url, ctx) => { loads.push({ url, ctx }); return settings.loader(url); },
     isVisible: () => visible, onChange: state => states.push(state), random: () => 0.7 });
@@ -47,6 +47,47 @@ test('chosen answer MP3s and the retained inactive typing recording preserve the
     assert.equal(manifest.sounds[kind].sha256, digest); assert.equal(bytes.length, manifest.sounds[kind].bytes);
     assert.equal(manifest.sounds[kind].active, kind !== 'typing');
   }
+});
+
+test('games preload one cheer and play it with the chime only for a win', async () => {
+  const h = harness(true);
+  await h.sound.unlock(); await settle();
+  assert.equal(h.sources.length,0);
+  assert.equal(h.loads.filter(row => row.url.endsWith(soundFiles.cheer)).length,1);
+  const file = fs.readFileSync(path.join(__dirname, '../assets/tutorial-sounds',soundFiles.cheer));
+  assert.equal(createHash('sha256').update(file).digest('hex'),'43e3e15e78b1a95b453312eff69a11b4338e7ce7750d47dac49f5e362acb9f1d');
+  await h.sound.answer(true);
+  await h.sound.answer(false,true);
+  assert.equal(h.sources.length,2);
+  await h.sound.answer(true,true);
+  assert.equal(h.sources.length,4);
+  assert.ok(h.sources[2].buffer.url.endsWith(soundFiles.cheer));
+  assert.ok(h.sources[3].buffer.url.endsWith(soundFiles.correct));
+  h.sound.setEnabled(false);
+  assert.ok(h.sources.every(s => s.stopped));
+  assert.equal(await h.sound.answer(true,true),false);
+  h.sound.setEnabled(true);
+  await settle();
+  assert.equal(h.sources.length,4);
+  assert.equal(h.loads.length,3);
+  h.hide();
+  assert.equal(await h.sound.answer(true,true),false);
+});
+
+test('abandoning a game cancels a pending cheer without affecting future wins', async () => {
+  const h = harness(true);
+  const finish = delayed(h);
+  await h.sound.unlock(); await settle();
+  const win = h.sound.answer(true,true);
+  await settle();
+  h.sound.stop();
+  finish();
+  assert.equal(await win,false);
+  assert.equal(h.sources.length,0);
+  await h.sound.answer(true,true);
+  assert.equal(h.sources.length,2);
+  h.sound.dispose();
+  assert.ok(h.sources.every(s => s.stopped));
 });
 
 test('Flip reuses its short local rustle and honours the same mute and visibility as feedback', async () => {

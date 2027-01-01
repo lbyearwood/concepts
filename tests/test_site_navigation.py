@@ -42,6 +42,7 @@ class NavigationTests(unittest.TestCase):
                 self.assertEqual(html.count('class="activity-soon">Coming soon'), len(cards) - 1 - 2 * int(pilot))
                 self.assertEqual(html.count('id="match-game"'), int(pilot))
                 self.assertEqual(html.count('assets/match-game.mjs?'), int(pilot))
+                self.assertEqual(html.count('assets/game-celebration.css?'), int(pilot))
                 self.assertEqual(cards[4].get('aria-controls'), 'match-game' if pilot else None)
                 self.assertEqual(html.count('id="shoot-game"'), int(pilot))
                 self.assertEqual(html.count('assets/shoot-game.mjs?'), int(pilot))

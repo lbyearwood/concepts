@@ -1,3 +1,4 @@
+import { createCelebration } from './game-celebration.mjs?v=1';
 import { api } from './account-api.mjs?v=5';
 import { onSessionChange } from './account-session.mjs?v=1';
 import { SIZE, LIVES, deal, face, flip, finished, selectable } from './match-round.mjs';
@@ -5,6 +6,7 @@ import { icon } from './shoot-art.mjs';
 
 const game = document.getElementById('match-game');
 const routes = window.CSRRoutes;
+const celebration = createCelebration(game);
 const find = selector => game.querySelector(selector);
 const heart = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3 12C-3 5 6-1 12 6c6-7 15-1 9 6Z"/></svg>';
 game.innerHTML = `
@@ -27,6 +29,7 @@ const note = find('.match-note'), lives = find('.match-lives'), again = find('.m
 const saveStatus = find('.match-save'), retry = find('.match-retry');
 const sound = window.CSRTutorialTypingSound.createTypingSound({
   createContext: () => new AudioContext(),
+  includeCheer: true,
   baseUrl: new URL('./tutorial-sounds/', import.meta.url),
   isVisible: () => game.open && !document.hidden
 });
@@ -44,7 +47,7 @@ function quiet() {
   sound.stop();
 }
 
-function playSound(outcome) {
+function playSound(outcome, won) {
   quiet();
   if (!sound.enabled) return;
   const turn = soundTurn;
@@ -53,7 +56,7 @@ function playSound(outcome) {
     if (!ready) return showSound();
     sound.cue('flip');
     if (outcome === 'match' || outcome === 'miss') {
-      feedbackTimer = setTimeout(() => void sound.answer(outcome === 'match'), 165);
+      feedbackTimer = setTimeout(() => void sound.answer(outcome === 'match', won), 165);
     }
   });
 }
@@ -101,7 +104,8 @@ function play(i, keyboard) {
   const first = round.first;
   const outcome = flip(round, i);
   if (!outcome) return;
-  playSound(outcome);
+  const won = finished(round) && celebration.finish(round, round.matched.size, SIZE);
+  playSound(outcome, won);
   if (outcome === 'first') {
     show(i, 'chosen');
     note.textContent = 'Flip another card to find its match.';
@@ -157,6 +161,7 @@ async function save(attempt) {
 }
 
 function clear() {
+  celebration.clear();
   quiet();
   clearTimeout(timer);
   round = timer = visit = cards = null;
