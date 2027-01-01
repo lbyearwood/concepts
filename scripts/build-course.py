@@ -170,12 +170,13 @@ def new_topic(unit, topic, deck=None):
 
 
 def activity_menu_page(html):
-    """Keep the existing lesson and expose the four planned activities as placeholders."""
+    """Keep the existing lesson and expose the planned activities as placeholders."""
     icons = {
         "slides": '<path d="M3 4h26v18H3zM16 22v6M9 29l7-3 7 3"/><path d="m13 9 8 4-8 4z" fill="currentColor" stroke="none"/>',
         "crossword": '<path d="M4 4h24v24H4zM4 12h24M4 20h24M12 4v24M20 4v24"/><path d="M4 4h8v8H4zM20 12h8v8h-8zM12 20h8v8h-8z" fill="currentColor"/>',
         "test": '<path d="M11 5H6v24h20V5h-5M11 3h10v5H11zM11 14h10M11 19h10M11 24h6"/>',
         "match": '<path d="M4 9h14v20H4zM14 3h14v20h-6"/><path d="M8 16h6m-3-3v6M19 9h5m-5 4h5m-5 4h5"/>',
+        "target": '<circle cx="16" cy="16" r="12"/><circle cx="16" cy="16" r="6"/><path d="M16 1v6m0 18v6M1 16h6m18 0h6"/><circle cx="16" cy="16" r="1" fill="currentColor"/>',
         "quiz": '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="16" r="3"/><circle cx="6" cy="25" r="3"/><path d="M14 7h14M14 16h5M14 25h14m-6-10 2 2 5-6"/>',
     }
     source = re.search(r' data-lesson-src="[^"]+"', html)
@@ -189,6 +190,7 @@ def activity_menu_page(html):
         ("test", "Test", "Check what you’ve learnt.", "teal"),
         ("crossword", "Crossword", "Solve clues to find the keywords.", "blue"),
         ("match", "Mix and Match", "Flip cards to match keywords to definitions.", "orange"),
+        ("target", "Shoot the answer", "Hit the target with the correct answer.", "pink"),
     ]
     for icon, title, description, colour in activities:
         live = icon == "slides"
@@ -216,8 +218,11 @@ def activity_menu_page(html):
         html = html.replace('concept-viewport.js?v=1', 'concept-viewport.js?v=2')
     else:
         html = html.replace('  <script src="../../assets/concept-viewport.js?v=1" defer></script>\n', '', 1)
-    if 'topic-activities.css' not in html:
-        html = html.replace('</head>', '  <link rel="stylesheet" href="../../assets/topic-activities.css?v=2">\n</head>', 1)
+    stylesheet = 'topic-activities.css?v=3'
+    if 'topic-activities.css' in html:
+        html = re.sub(r'topic-activities\.css\?v=\d+', stylesheet, html)
+    else:
+        html = html.replace('</head>', f'  <link rel="stylesheet" href="../../assets/{stylesheet}">\n</head>', 1)
     return html
 
 

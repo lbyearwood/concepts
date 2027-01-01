@@ -1,6 +1,6 @@
 import { api, newPassword, signInKeys } from './account-api.mjs?v=2';
 
-import { accountMenu } from './account-menu.mjs?v=1';
+import { accountMenu } from './account-menu.mjs?v=2';
 import { teacherDashboard } from './teacher.mjs?v=3';
 
 const get = id => document.getElementById(id);

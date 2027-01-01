@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import posixpath
+import re
 import unittest
 from test_site_navigation import Tags, course
 
@@ -82,6 +83,25 @@ class HomepageTests(unittest.TestCase):
         self.assertIn('hidden', next(a for _, a in tags if a.get('id') == 'teacher-panel'))
         for name in ['teacher-menu', 'class-cards', 'class-picker', 'class-members']:
             self.assertEqual(sum(a.get('id') == name for _, a in tags), 1)
+
+    def test_account_pages_preload_their_actual_module_dependencies(self):
+        pages = course.outputs()
+        for page in ('index.html', 'login.html'):
+            with self.subTest(page=page):
+                tags = Tags(pages[page]).tags
+                pending = [a['src'] for tag, a in tags if tag == 'script' and a.get('type') == 'module']
+                preloads = [a['href'] for tag, a in tags if tag == 'link' and a.get('rel') == 'modulepreload']
+                dependencies = set()
+                while pending:
+                    path = pending.pop().split('?')[0]
+                    code = (ROOT / path).read_text(encoding='utf-8')
+                    for module in re.findall(r"from ['\"]\./([^'\"]+)['\"]", code):
+                        url = posixpath.join(posixpath.dirname(path), module)
+                        if url not in dependencies:
+                            dependencies.add(url)
+                            pending.append(url)
+                self.assertTrue(any('account-menu.mjs' in url for url in dependencies))
+                self.assertCountEqual(preloads, dependencies)
 
     def test_revision_area_reaches_every_existing_topic_and_tutorial(self):
         tags = Tags(course.outputs()[HUB]).tags

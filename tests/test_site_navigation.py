@@ -36,10 +36,10 @@ class NavigationTests(unittest.TestCase):
                 tags = Tags(html).tags
                 cards = [a for t, a in tags if t == 'button' and 'activity-card' in a.get('class', '').split()]
                 titles = re.findall(r'<span class="activity-card-title">([^<]+)</span>', html)
-                self.assertEqual(titles, ['Slides', 'Quiz', 'Test', 'Crossword', 'Mix and Match'])
-                self.assertEqual(len(cards), 5)
-                self.assertEqual(html.count('class="activity-soon">Coming soon'), 4)
-                self.assertEqual(html.count('class="activity-card-top"><svg'), 5)
+                self.assertEqual(titles, ['Slides', 'Quiz', 'Test', 'Crossword', 'Mix and Match', 'Shoot the answer'])
+                self.assertEqual(len(cards), len(titles))
+                self.assertEqual(html.count('class="activity-soon">Coming soon'), len(cards) - 1)
+                self.assertEqual(html.count('class="activity-card-top"><svg'), len(cards))
                 self.assertEqual(html.count('topic-activities.css?'), 1)
                 self.assertEqual([a for a in cards if 'disabled' not in a], [cards[0]])
                 self.assertEqual([a for a in cards if 'lesson-launch' in a['class'].split()], [cards[0]])

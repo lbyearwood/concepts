@@ -15,13 +15,19 @@ export function accountMenu(anchor, signOut, goToAccount) {
   list.hidden = true;
   const link = document.createElement('a');
   link.href = anchor.href;
+  const revise = document.createElement('a');
+  revise.href = 'courses/gcse-computer-science/index.html';
+  revise.textContent = 'Start revising';
+  const home = document.createElement('a');
+  home.href = 'index.html';
+  home.textContent = 'Home';
   const out = document.createElement('button');
   out.type = 'button';
   out.textContent = 'Sign out';
   const error = document.createElement('p');
   error.setAttribute('role', 'alert');
   error.hidden = true;
-  list.append(link, out, error);
+  list.append(link, revise, home, out, error);
   wrapper.append(anchor, trigger, list);
 
   function close() {

@@ -1,5 +1,5 @@
-import { api } from './account-api.mjs?v=1';
-import { accountMenu } from './account-menu.mjs?v=1';
+import { api } from './account-api.mjs?v=2';
+import { accountMenu } from './account-menu.mjs?v=2';
 
 const menu = accountMenu(document.querySelector('.home-account'), async () => {
   await api('/logout', {});
@@ -12,7 +12,11 @@ async function refresh() {
   try { menu.update((await api('/session')).account); }
   catch { menu.update(null); }
 }
-window.addEventListener('pageshow', refresh);
+// Start as soon as the menu exists, without waiting for images to finish loading.
+refresh();
+window.addEventListener('pageshow', event => {
+  if (event.persisted) refresh();
+});
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh();
 });
