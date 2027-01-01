@@ -5,21 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Sign in or create a CSRevision account to join a class.">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.csrevision.org.uk; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.csrevision.org.uk; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; base-uri 'none'; object-src 'none'; form-action 'none'">
   <meta name="robots" content="noindex">
   <script src="assets/routes.js?v=1"></script>
   <title>Create account | CSRevision</title>
   <link rel="stylesheet" href="assets/colour-block.css?v=2">
   <link rel="stylesheet" href="assets/homepage.css?v=4">
   <link rel="stylesheet" href="assets/account-menu.css?v=1">
-  <link rel="stylesheet" href="assets/login.css?v=5">
+  <link rel="stylesheet" href="assets/login.css?v=6">
   <link rel="stylesheet" href="assets/teacher.css?v=4">
   <link rel="modulepreload" href="assets/account-api.mjs?v=3">
+  <link rel="modulepreload" href="assets/account-api.mjs?v=4">
+  <link rel="modulepreload" href="assets/challenge.mjs?v=1">
   <link rel="modulepreload" href="assets/account-menu.mjs?v=5">
   <link rel="modulepreload" href="assets/account-session.mjs?v=1">
   <link rel="modulepreload" href="assets/teacher.mjs?v=4">
   <link rel="modulepreload" href="assets/student-editor.mjs?v=2">
-  <script type="module" src="assets/account.mjs?v=9"></script>
+  <script type="module" src="assets/account.mjs?v=10"></script>
 </head>
 <body class="theme-colour-block login-page">
   <a class="home-skip" href="#login-main">Skip to account</a>
@@ -63,7 +65,10 @@
                 <input id="login-email" type="email" inputmode="email" autocomplete="username" spellcheck="false" autocapitalize="none" placeholder="name@example.com" maxlength="254" required>
               </div>
               <div class="login-field">
-                <label for="login-password">Password</label>
+                <div class="password-label">
+                  <label for="login-password">Password</label>
+                  <a id="forgot-password" class="text-action" href="forgot-password.html">Forgot password?</a>
+                </div>
                 <div class="login-password-field">
                   <input id="login-password" type="password" autocomplete="current-password" maxlength="256" required>
                   <button class="password-toggle" type="button" aria-label="Show password" aria-pressed="false" aria-controls="login-password"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="password-slash" d="m3 3 18 18"/></svg></button>
@@ -75,7 +80,16 @@
                 <input id="class-code" type="text" autocomplete="off" placeholder="Join now or add a code later" maxlength="32" autocapitalize="characters" spellcheck="false" disabled>
                 <p class="form-hint">We save your name and email for your account. A teacher can add you by email. Your class teacher can see both details.</p>
               </div>
-              <button class="login-submit" type="submit">Sign in</button>
+              <div class="attempt-info">
+                <p id="attempt-warning" class="login-error" role="alert" tabindex="-1" hidden></p>
+                <p id="wait-time" role="timer" hidden></p>
+              </div>
+              <div id="security-check" hidden>
+                <div id="captcha"></div>
+                <span id="captcha-status" class="form-hint" role="status"></span>
+                <button class="text-action" id="captcha-retry" type="button" hidden>Try again</button>
+              </div>
+              <button class="login-submit" type="submit" disabled>Sign in</button>
             </fieldset>
             <noscript><p class="login-error">Turn on JavaScript to sign in or create an account.</p></noscript>
           </form>

@@ -382,7 +382,8 @@ def site_files():
     levels = {'level1': 'easy', 'level2': 'medium', 'level3': 'hard', 'exam': 'exam'}
     problems = exams['problems'] + read('practice-problems.json')['problems']
     routes = {
-        'pages': sorted('/' + path for path in [*pages, 'results.html', 'markbook.html', 'history.html', '404.html']),
+        'pages': sorted('/' + path for path in [*pages, 'results.html', 'markbook.html', 'history.html', '404.html',
+                                                   'forgot-password.html', 'reset-password.html']),
         'lessons': sorted('/' + path for path, html in pages.items() if 'class="lesson-modal"' in html),
         'keywords': sorted('/' + path for path, html in pages.items() if 'class="keywords-button"' in html),
         'units': [len(unit['topics']) for unit in units],

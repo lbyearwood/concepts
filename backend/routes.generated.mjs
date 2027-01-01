@@ -70,11 +70,13 @@ export const catalogue = {
     "/courses/gcse-computer-science/index.html",
     "/courses/gcse-computer-science/tutorials/programming-problems.html",
     "/dashboard.html",
+    "/forgot-password.html",
     "/history.html",
     "/index.html",
     "/login.html",
     "/markbook.html",
     "/register.html",
+    "/reset-password.html",
     "/results.html",
     "/students.html"
   ],

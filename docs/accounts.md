@@ -9,7 +9,32 @@ the public pages, resources and data. It does not deploy or configure the Worker
 The registration form collects first name, surname, email and a password. The
 class code is optional. A wrong code leaves a working account with a chance to
 retry. An email is a unique, case-insensitive username. Mailbox ownership is
-unverified. There is no email delivery or self-service password recovery.
+unverified at registration. Keep each account’s email current because its
+mailbox controls password recovery.
+
+## Sign-in and password recovery
+
+Cloudflare Turnstile protects sign-in and reset requests. The Worker verifies
+the hostname, action and single-use response with Cloudflare before checking a
+password or requesting email. Registration is unchanged. Four consecutive
+incorrect passwords show a final-attempt warning. The fifth locks the address
+for ten minutes across devices. An expired lock, successful sign-in or completed
+self-service reset clears the count. Invalid challenges never spend attempts.
+
+**Forgot password?** opens `/forgot-password.html`. The response is identical
+for known and unknown addresses. The existing Cloudflare sending domain sends
+from `no-reply@csrevision.uk`. Links return to `https://csrevision.org.uk/reset-password.html`.
+Keep tokens in the fragment only and remove them immediately. No password,
+token or email goes into diagnostics. D1 holds a token digest for 15 minutes.
+Opening the link does not change credentials. Saving a new password revokes
+every session and invalidates outstanding links. A teacher’s password or
+email change also invalidates the links.
+
+The Worker sends at most one link per minute and allows up to three outstanding
+links per account. The site caps reset mail at 90 requests issued per UTC day.
+Check Cloudflare Email Sending for aggregate delivery and suppression status.
+Use a test inbox and Turnstile test keys only in isolated local previews.
+Never replace the production key with a test key.
 Confirm who owns a registration before using it for class administration.
 
 The form requests a minimum of 15 characters. The browser derives a 256-bit key
@@ -204,7 +229,9 @@ key unchanged across releases. Replacing it requires re-encrypting all saved
 codes. Never store secrets in a public or synced folder. Keep workers.dev
 and preview URLs disabled. No changes to the main or www records are needed.
 
-Apply migrations through 0005 before deploying the Worker. Verify `GET /health`, the
+Keep `TURNSTILE_SECRET` encrypted in the Worker, matched to the public widget
+in `assets/challenge.mjs` for `csrevision.org.uk`. The `EMAIL` binding is restricted
+to the configured sender. Apply migrations through 0006 before deploying the Worker. Verify `GET /health`, the
 unauthenticated session and rejection of unauthenticated changes, including
 `/students/save` and `/students/delete`, over HTTPS. Publish the matching client by the
 repository's normal main-branch Pages workflow. Check the served revision,

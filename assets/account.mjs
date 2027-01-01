@@ -1,4 +1,5 @@
-import { api, newPassword, signInKeys } from './account-api.mjs?v=3';
+import { api, newPassword, signInKeys } from './account-api.mjs?v=4';
+import { challengeControl } from './challenge.mjs?v=1';
 
 import { onSessionChange, sessionChanged } from './account-session.mjs?v=1';
 import { accountMenu } from './account-menu.mjs?v=5';
@@ -26,7 +27,91 @@ let registering = false;
 let busy = false;
 let revisit = false;
 
+const address = get('login-email');
+const warning = get('attempt-warning');
+const timer = get('wait-time');
+const check = challengeControl('login', ready);
+let lockedUntil = 0, tick, lastWarning = '', lookup = 0;
+const normalAddress = () => address.value.trim().toLowerCase();
+
+function ready() {
+  submit.disabled = busy || (!registering && (!check.token || Date.now() < lockedUntil));
+}
+
+function resetAttempts() {
+  lookup++;
+  clearInterval(tick);
+  lastWarning = '';
+  lockedUntil = 0;
+  warning.hidden = timer.hidden = true;
+}
+
+function displayAttempts(state) {
+  resetAttempts();
+  if (state.retryAfter > 0) {
+    lockedUntil = Date.now() + state.retryAfter * 1000;
+    warning.textContent = 'Five incorrect attempts. Sign-in is locked for 10 minutes.';
+    warning.hidden = timer.hidden = false;
+    check.hide();
+    const countdown = () => {
+      const left = Math.ceil((lockedUntil - Date.now()) / 1000);
+      if (left <= 0) {
+        resetAttempts();
+        syncChallenge();
+        return;
+      }
+      timer.textContent = 'Try again in ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+    };
+    tick = setInterval(countdown, 1000);
+    countdown();
+  } else if (state.lastAttempt) {
+    lastWarning = normalAddress();
+    warning.textContent = 'One attempt left. Another incorrect password will lock sign-in for 10 minutes.';
+    warning.hidden = false;
+  }
+  ready();
+}
+
+async function checkAttempts() {
+  if (registering || !address.value || !address.validity.valid || busy) return;
+  const email = normalAddress();
+  const request = ++lookup;
+  try {
+    const state = await api('/login/salt', { email });
+    if (request === lookup && !busy && email === normalAddress()) displayAttempts(state);
+  } catch { /* The login request rechecks the server state before verification. */ }
+}
+
+address.addEventListener('input', () => {
+  const wasLocked = lockedUntil > 0;
+  resetAttempts();
+  if (wasLocked) syncChallenge();
+  else ready();
+});
+address.addEventListener('blur', checkAttempts);
+
+function syncChallenge() {
+  const visible = !registering && !get('auth-panel').hidden && lockedUntil <= Date.now();
+  if (visible && !check.active) {
+    check.show();
+    void checkAttempts();
+  } else if (!visible && check.active) check.hide();
+  ready();
+}
+
+async function credentialSalt(path, data) {
+  const state = await api(path, data);
+  // A refresh or a fourth failure on another device must not silently spend
+  // the final attempt. Show the warning before trying this password.
+  if (state.retryAfter || (state.lastAttempt && lastWarning !== data.email)) {
+    displayAttempts(state);
+    throw new Error('warn_before_try');
+  }
+  return state;
+}
+
 const messages = {
+  captcha_failed: 'Please complete the new security check and try again.',
   invalid_name: 'Enter a first name and surname.',
   invalid_email: 'Enter a valid email address.',
   invalid_password: 'Use at least 15 characters for your password.',
@@ -66,6 +151,8 @@ function hidePassword() {
 }
 
 function showForm(create) {
+  resetAttempts();
+  get('forgot-password').hidden = create;
   dashboard.reset();
   headerActions.append(menu.wrapper);
   menu.update(null);
@@ -108,6 +195,11 @@ async function run(action) {
       routes.write('login.html', true);
       get('auth-panel').hidden = false;
     }
+    if (e.message === 'warn_before_try' || e.message === 'login_locked' || e.lastAttempt) {
+      if (e.message !== 'warn_before_try') displayAttempts(e);
+      warning.focus();
+      return;
+    }
     if (e.message === 'signed_out') {
       showForm(false);
       routes.write('login.html', true);
@@ -119,12 +211,15 @@ async function run(action) {
     form.querySelector('fieldset').disabled = false;
     for (const control of document.querySelectorAll('button, select, #account-panel input, #teacher-panel input')) control.disabled = false;
     busy = false;
+    syncChallenge();
     dashboard.refreshControls();
     if (revisit) { revisit = false; void run(restore); }
   }
 }
 
 async function showAccount(user) {
+  resetAttempts();
+  check.hide();
   form.reset();
   hidePassword();
   get('auth-panel').hidden = true;
@@ -153,6 +248,7 @@ async function showAccount(user) {
 change.addEventListener('click', () => {
   routes.write(registering ? 'login.html' : 'register.html');
   showForm(!registering);
+  syncChallenge();
   get(registering ? 'first-name' : 'login-email').focus();
 });
 eye.addEventListener('click', () => {
@@ -173,12 +269,22 @@ onSubmit('login-form', async () => {
   const email = get('login-email').value.trim().toLowerCase();
   if (registering && [...password.value].length < 15) throw new Error('invalid_password');
   const code = get('class-code').value.trim();
-  const credentials = registering ? newPassword(password.value) : signInKeys(email, password.value);
+  if (!registering && (!check.token || lockedUntil > Date.now())) return;
+  lookup++;
+  const credentials = registering ? newPassword(password.value) : signInKeys(email, password.value, credentialSalt);
   password.value = '';
   hidePassword();
   const payload = { email, ...await credentials };
   if (registering) Object.assign(payload, { firstName: get('first-name').value, surname: get('surname').value, code });
-  const result = await api(registering ? '/register' : '/login', payload);
+  if (!registering) payload.challenge = check.token;
+  let result;
+  try {
+    result = await api(registering ? '/register' : '/login', payload);
+  } catch (error) {
+    if (!registering && error.message !== 'login_locked') check.show();
+    throw error;
+  }
+  if (!registering) check.hide();
   // Confirm the browser actually accepted the session before showing personal details.
   const session = await api('/session');
   if (!session.account || session.account.email !== email) throw new Error('blocked_cookie');
@@ -229,6 +335,7 @@ routes.listen(() => {
 onSessionChange(() => location.reload());
 window.addEventListener('pagehide', () => {
   form.reset();
+  check.hide();
   showForm(false);
 });
 window.addEventListener('pageshow', event => {

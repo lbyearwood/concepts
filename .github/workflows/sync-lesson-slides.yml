@@ -106,7 +106,7 @@ jobs:
       - name: Collect only public site files
         run: |
           mkdir -p "$RUNNER_TEMP/public"
-          cp -R CNAME index.html login.html register.html account.html dashboard.html classes.html students.html history.html 404.html markbook.html results.html assets courses concepts data "$RUNNER_TEMP/public/"
+          cp -R CNAME index.html login.html forgot-password.html reset-password.html register.html account.html dashboard.html classes.html students.html history.html 404.html markbook.html results.html assets courses concepts data "$RUNNER_TEMP/public/"
 
       - name: Package website for GitHub Pages
         uses: actions/upload-pages-artifact@v3

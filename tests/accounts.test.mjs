@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { challengeControl } from '../assets/challenge.mjs';
 import { saveActivityResult } from '../backend/accounts.mjs';
 import worker from '../backend/worker.mjs';
 import { loginKey, newPassword, signInKeys } from '../assets/account-api.mjs';
@@ -21,6 +22,23 @@ function fixture(t) {
   sql.exec(readFileSync(new URL('../backend/migrations/0003_student_editor.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../backend/migrations/0004_markbook.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../backend/migrations/0005_session_history.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../backend/migrations/0006_signin.sql', import.meta.url), 'utf8'));
+  const sent = [];
+  const pending = [];
+  const ctx = { waitUntil: job => pending.push(job) };
+  const flush = () => Promise.all(pending.splice(0));
+  const used = new Set();
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
+    assert.equal(init.redirect, 'manual');
+    assert.equal(init.body.get('secret'), 'fixture-only');
+    const challenge = init.body.get('response');
+    if (challenge === 'down') return new Response('', { status: 503 });
+    const success = !used.has(challenge) && challenge !== 'invalid';
+    used.add(challenge);
+    return Response.json({ success, hostname: challenge === 'other-site' ? 'other.test' : 'csrevision.org.uk',
+      action: challenge.split('.')[0] });
+  });
   function prepare(text, args = []) {
     const stmt = sql.prepare(text);
     return {
@@ -45,8 +63,12 @@ function fixture(t) {
   };
   const allow = { limit: () => ({ success: true }) };
   const env = { DB, ACCOUNT_PEPPER: 'local-only'.repeat(6), CLASS_CODE_KEY: 'af'.repeat(32),
+    EMAIL: { send: async message => sent.push(message) }, TURNSTILE_SECRET: 'fixture-only',
     NETWORK_LIMIT: allow, ACCOUNT_LIMIT: allow };
   async function call(path, body, cookie = '', options = {}) {
+    if (body && ['/login', '/password/forgot'].includes(path)) {
+      body = { challenge: (path === '/login' ? 'login.' : 'recovery.') + crypto.randomUUID(), ...body };
+    }
     const headers = {
       Origin: site, Cookie: cookie, 'Content-Type': 'application/json',
       ...options.headers
@@ -55,7 +77,7 @@ function fixture(t) {
       method: options.method ?? (body ? 'POST' : 'GET'), headers,
       body: body ? JSON.stringify(body) : undefined
     });
-    const response = await worker.fetch(request, env);
+    const response = await worker.fetch(request, env, ctx);
     const setCookie = response.headers.get('set-cookie');
     return { status: response.status, headers: response.headers, cookie: setCookie?.split(';')[0],
       body: response.status === 204 ? null : await response.json() };
@@ -66,7 +88,7 @@ function fixture(t) {
     sql.prepare('UPDATE users SET is_teacher=1 WHERE id=?').run(user.body.account.reference);
     return user.cookie;
   }
-  return { sql, env, call, teacher };
+  return { sql, env, call, teacher, sent, flush };
 }
 
 test('registration stores the profile and a verifier, never a raw key or session token', async t => {
@@ -657,4 +679,200 @@ test('Worker logs the actual failed feature and HTTP code with no request data a
   assert.equal(events[0].status, 404);
   assert.equal(events[0].feature, '/classes/join');
   assert.ok(!JSON.stringify(events).includes('never-record-this'));
+});
+
+test('Turnstile is mandatory, bound to CSRevision and action, and failures do not count as passwords', async t => {
+  const { call, sql } = fixture(t);
+  await call('/register', post);
+  for (const challenge of [undefined, '', 'x'.repeat(2049), 'invalid', 'other-site', 'recovery.1']) {
+    const result = await call('/login', { ...post, challenge });
+    assert.equal(result.body.error, 'captcha_failed');
+    assert.equal(result.cookie, undefined);
+  }
+  assert.equal((await call('/login', { ...post, challenge: 'down' })).status, 503);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM signin_attempts').get().n, 0);
+  const body = { ...post, challenge: 'login.once' };
+  assert.equal((await call('/login', body)).status, 200);
+  assert.equal((await call('/login', body)).body.error, 'captcha_failed');
+  assert.equal((await call('/password/forgot', { email: post.email, challenge: 'login.wrong' })).body.error, 'captcha_failed');
+});
+
+test('the fourth wrong password warns, the fifth locks for ten minutes across devices, then attempts reset', async t => {
+  const { call, sql } = fixture(t);
+  await call('/register', post);
+  const wrong = { ...post, key: 'c'.repeat(64) };
+  const salt = () => call('/login/salt', { email: post.email });
+  for (let i = 1; i <= 4; i++) {
+    const r = await call('/login', { ...wrong, email: i % 2 ? ' STUDENT@example.test ' : post.email });
+    assert.equal(r.status, 401);
+    assert.equal(!!r.body.lastAttempt, i === 4);
+  }
+  assert.equal((await salt()).body.lastAttempt, true);
+  const fifth = await call('/login', wrong);
+  assert.equal(fifth.status, 429);
+  assert.deepEqual(fifth.body, { error: 'login_locked', retryAfter: 600 });
+  assert.equal(fifth.headers.get('Retry-After'), '600');
+  const row = sql.prepare('SELECT * FROM signin_attempts').get();
+  assert.equal(row.locked_until - row.updated_at, 600);
+  assert.ok(!JSON.stringify(row).includes(post.email));
+  sql.exec('UPDATE signin_attempts SET locked_until=unixepoch()+330');
+  const retry = await call('/login', post, '', { headers: { 'CF-Connecting-IP': '192.0.2.15' } });
+  assert.equal(retry.status, 429);
+  assert.ok([329, 330].includes(retry.body.retryAfter));
+  assert.equal(retry.cookie, undefined);
+  assert.ok((await salt()).body.retryAfter <= 330);
+  assert.equal((await call('/login', wrong)).status, 429);
+  assert.equal(sql.prepare('SELECT failures FROM signin_attempts').get().failures, 5);
+  sql.exec('UPDATE signin_attempts SET locked_until=unixepoch()');
+  assert.equal((await call('/login', wrong)).status, 401);
+  assert.equal(sql.prepare('SELECT failures FROM signin_attempts').get().failures, 1);
+  assert.equal((await call('/login', post)).status, 200);
+  assert.equal(sql.prepare('SELECT count(*) n FROM signin_attempts').get().n, 0);
+});
+
+test('a correct fifth attempt works, simultaneous failures cannot bypass the limit, and unknown addresses match', async t => {
+  const { call, sql } = fixture(t);
+  await call('/register', post);
+  const wrong = { ...post, key: 'c'.repeat(64) };
+  for (let i = 0; i < 4; i++) await call('/login', wrong);
+  assert.equal((await call('/login', post)).status, 200);
+  for (const email of [post.email, 'absent@example.test']) {
+    const replies = await Promise.all(Array.from({length: 7}, () => call('/login', { ...wrong, email })));
+    assert.equal(replies.filter(r => r.status === 401).length, 4);
+    assert.equal(replies.filter(r => r.body.lastAttempt).length, 1);
+    assert.equal(replies.filter(r => r.body.error === 'login_locked').length, 3);
+  }
+  assert.equal(sql.prepare('SELECT count(*) n FROM signin_attempts WHERE failures=5').get().n, 2);
+});
+
+test('email reset is private, throttled, single-use, and revokes all sessions and outstanding links', async t => {
+  const { call, sql, sent, flush } = fixture(t);
+  const a = await call('/register', post);
+  const b = await call('/login', post);
+  const forgot = email => call('/password/forgot', { email, redirect: 'https://example.test' });
+  const missing = await forgot('unknown@example.test');
+  const requested = await forgot(' STUDENT@example.test ');
+  assert.deepEqual(requested.body, missing.body);
+  assert.deepEqual(requested.body, { accepted: true });
+  await forgot(post.email);
+  await flush();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, post.email);
+  assert.equal(sent[0].from, 'no-reply@csrevision.uk');
+  assert.ok(sent[0].text.includes('https://csrevision.org.uk/reset-password.html#'));
+  const token = sent[0].text.split('#')[1].slice(0, 64);
+  const record = sql.prepare('SELECT * FROM password_resets').get();
+  assert.notEqual(record.token_hash, token);
+  assert.equal(record.expires_at - record.issued_at, 900);
+  assert.equal((await call('/session', null, a.cookie)).body.account.email, post.email);
+  const password = 'correct new fictional passphrase';
+  const body = { token, ...await newPassword(password) };
+  assert.equal((await call('/password/reset', { ...body, key: 'bad' })).status, 400);
+  sql.exec('UPDATE password_resets SET issued_at=issued_at-65');
+  await forgot(post.email);
+  await flush();
+  assert.equal(sent.length, 2);
+  for (let i = 0; i < 5; i++) await call('/login', { ...post, key: '1'.repeat(64) });
+  const reset = () => call('/password/reset', body);
+  const results = await Promise.all([reset(), reset()]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 400]);
+  for (const session of [a, b]) assert.equal((await call('/session', null, session.cookie)).body.account, null);
+  assert.equal(sql.prepare('SELECT count(*) n FROM password_resets').get().n, 0);
+  assert.equal((await reset()).body.error, 'invalid_reset');
+  assert.equal((await call('/login', post)).status, 401);
+  const keys = await signInKeys(post.email, password, async (path, data) => (await call(path, data)).body);
+  assert.equal((await call('/login', { email: post.email, ...keys })).status, 200);
+});
+
+test('expired links, changes of address, administrator resets and the daily mail cap are respected', async t => {
+  const { call, sql, sent, flush } = fixture(t);
+  await call('/register', post);
+  async function request() {
+    await call('/password/forgot', { email: post.email });
+    await flush();
+    return sent.at(-1).text.split('#')[1].slice(0, 64);
+  }
+  const token = await request();
+  sql.exec('UPDATE password_resets SET expires_at=unixepoch()');
+  assert.equal((await call('/password/reset', { token, salt: 'f'.repeat(32), key: post.key })).body.error, 'invalid_reset');
+  await request();
+  sql.exec("UPDATE users SET password_verifier = '" + 'd'.repeat(64) + "'");
+  assert.equal(sql.prepare('SELECT count(*) n FROM password_resets').get().n, 0);
+  await request();
+  sql.exec("UPDATE users SET email='new@example.test'");
+  assert.equal(sql.prepare('SELECT count(*) n FROM password_resets').get().n, 0);
+  sql.exec('UPDATE reset_budget SET messages=90');
+  await call('/password/forgot', { email: 'new@example.test' });
+  await flush();
+  assert.equal(sent.length, 3);
+});
+
+test('failed mail delivery invalidates the link and never records delivery details', async t => {
+  const { call, sql, env, flush } = fixture(t);
+  const logged = [];
+  t.mock.method(console, 'error', (...args) => logged.push(...args));
+  await call('/register', post);
+  env.EMAIL.send = async () => { throw Error('sensitive mail service response'); };
+  const response = await call('/password/forgot', { email: post.email });
+  await flush();
+  assert.deepEqual(response.body, { accepted: true });
+  assert.deepEqual(logged, ['RESET_DELIVERY_FAILED']);
+  assert.equal(sql.prepare('SELECT count(*) n FROM password_resets').get().n, 0);
+  assert.equal(sql.prepare('SELECT messages FROM reset_budget').get().messages, 1);
+  env.EMAIL = undefined;
+  assert.equal((await call('/health')).status, 503);
+  assert.equal((await call('/password/forgot', { email: post.email })).status, 503);
+});
+
+test('recovery pages keep reset secrets away from navigation, third-party widgets and form submissions', () => {
+  const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+  const reset = read('reset-password.html');
+  const forgot = read('forgot-password.html');
+  assert.ok(reset.indexOf('assets/reset-password.js') < reset.indexOf('assets/routes.js'));
+  assert.doesNotMatch(reset, /challenges\.cloudflare\.com/);
+  assert.match(forgot, /challenges\.cloudflare\.com/);
+  for (const html of [reset, forgot]) {
+    assert.ok(html.includes('content="no-referrer"'));
+    assert.ok(html.includes("form-action 'none'"));
+    assert.doesNotMatch(html, /<input[^>]* name=/);
+    assert.match(html, /<fieldset[^>]* disabled/);
+  }
+  const script = read('assets/reset-password.js');
+  assert.match(script, /history\.replaceState\(null, '', location\.pathname\)/);
+  assert.doesNotMatch(script, /sessionStorage|localStorage|console\./);
+});
+
+test('Turnstile invalidates old tokens when compact mode changes or the sign-in screen closes', t => {
+  const controls = {};
+  const rendered = [];
+  let resize;
+  globalThis.document = { getElementById(id) {
+    return controls[id] = { clientWidth: 410, addEventListener() {} };
+  } };
+  globalThis.window = { turnstile: {
+    render: (element, options) => rendered.push(options), remove() {}
+  } };
+  globalThis.ResizeObserver = class {
+    constructor(callback) { resize = callback; }
+    observe() {}
+  };
+  t.after(() => { delete globalThis.window; delete globalThis.document; delete globalThis.ResizeObserver; });
+  const widget = challengeControl('login', () => {});
+  widget.show();
+  assert.equal(rendered[0].size, 'flexible');
+  rendered[0].callback('first');
+  assert.equal(widget.token, 'first');
+  controls['security-check'].clientWidth = 260;
+  resize();
+  assert.equal(rendered[1].size, 'compact');
+  rendered[0].callback('late');
+  assert.equal(widget.token, '');
+  rendered[1].callback('second');
+  assert.equal(widget.token, 'second');
+  rendered[1]['expired-callback']();
+  assert.equal(widget.token, '');
+  widget.hide();
+  rendered[1].callback('stale');
+  assert.equal(widget.active, false);
+  assert.equal(widget.token, '');
 });

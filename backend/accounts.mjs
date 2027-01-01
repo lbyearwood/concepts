@@ -10,7 +10,7 @@ const cookie = (value, seconds) => sessionCookie + '=' + value +
   '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + seconds;
 
 export class Problem extends Error {
-  constructor(status, code) { super(code); this.status = status; }
+  constructor(status, code, details = {}) { super(code); this.status = status; this.details = details; }
 }
 
 export function cleanName(value) {
@@ -69,21 +69,60 @@ async function verifier(pepper, id, salt, key, stored) {
 const isKey = key => typeof key === 'string' && /^[a-f0-9]{64}$/.test(key);
 const isSalt = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 
-// Only return an opaque client salt. Unknown and legacy accounts get stable
-// placeholders of the same shape, never an old email or an account ID.
-export async function loginSalt(env, value) {
-  const email = cleanEmail(value);
+// Separate HMAC namespaces keep a supplied email from being usable as a
+// lookup key in the failure table, even for unregistered addresses.
+async function emailTag(env, purpose, email) {
   const secret = await crypto.subtle.importKey('raw', utf8.encode(env.ACCOUNT_PEPPER),
     { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const placeholder = hex(await crypto.subtle.sign('HMAC', secret, utf8.encode('csr-login-salt:' + email))).slice(0, 32);
-  const row = await env.DB.prepare('SELECT login_salt FROM users WHERE email = ?').bind(email).first();
-  return { salt: row?.login_salt ?? placeholder };
+  return hex(await crypto.subtle.sign('HMAC', secret, utf8.encode(purpose + ':' + email)));
+}
+
+async function attempts(db, identity) {
+  return db.prepare('SELECT failures, locked_until - unixepoch() AS wait FROM signin_attempts WHERE identity = ?')
+    .bind(identity).first();
+}
+
+function requireUnlocked(state) {
+  if (state?.wait > 0) throw new Problem(429, 'login_locked', { retryAfter: state.wait });
+}
+
+// The write, increment and start of a lock form one atomic D1 statement.
+// A parallel submission cannot extend a lock or lose a failure.
+async function badPassword(db, identity) {
+  const state = await db.prepare(
+    'INSERT INTO signin_attempts(identity, failures) VALUES (?, 1) ' +
+    'ON CONFLICT(identity) DO UPDATE SET ' +
+    'failures = CASE WHEN locked_until > 0 THEN 1 ELSE failures + 1 END, ' +
+    'locked_until = CASE WHEN failures = 4 THEN unixepoch() + 600 ELSE 0 END, ' +
+    'updated_at = unixepoch() WHERE locked_until <= unixepoch() ' +
+    'RETURNING failures, locked_until - unixepoch() AS wait'
+  ).bind(identity).first();
+  requireUnlocked(state ?? await attempts(db, identity));
+  throw new Problem(401, 'invalid_login', state?.failures === 4 ? { lastAttempt: true } : {});
+}
+
+// Unknown and legacy addresses receive stable, opaque salts of the same shape.
+// Show the same warning for all addresses, including after a page refresh.
+export async function loginSalt(env, value) {
+  const email = cleanEmail(value);
+  const [placeholder, identity] = await Promise.all([
+    emailTag(env, 'csr-login-salt', email), emailTag(env, 'csr-failures', email)
+  ]);
+  const [row, state] = await Promise.all([
+    env.DB.prepare('SELECT login_salt FROM users WHERE email = ?').bind(email).first(),
+    attempts(env.DB, identity)
+  ]);
+  return { salt: row?.login_salt ?? placeholder.slice(0, 32),
+    ...(state?.failures === 4 && { lastAttempt: true }),
+    ...(state?.wait > 0 && { retryAfter: state.wait }) };
 }
 
 export async function authenticate(request, env, data, register) {
   const email = cleanEmail(data.email);
   if (!isKey(data.key)) throw new Problem(400, 'invalid_request');
-  await limit(env.ACCOUNT_LIMIT, 'auth:' + email);
+  const identity = await emailTag(env, 'csr-failures', email);
+  if (!register) requireUnlocked(await attempts(env.DB, identity));
+  await limit(env.ACCOUNT_LIMIT, (register ? 'register:' : 'auth:') + email);
   const db = env.DB;
   let user;
   if (register) {
@@ -108,22 +147,97 @@ export async function authenticate(request, env, data, register) {
     const key = !row?.login_salt && isKey(data.legacyKey) ? data.legacyKey : data.key;
     const match = await verifier(env.ACCOUNT_PEPPER, row?.id ?? crypto.randomUUID(),
       row?.password_salt ?? randomHex(16), key, row?.password_verifier ?? '0'.repeat(64));
-    if (!row || !match) throw new Problem(401, 'invalid_login');
+    if (!row || !match) return badPassword(db, identity);
     user = row;
   }
   const session = randomHex(32);
   const previous = token(request);
+  const sessionHash = await digest(session);
   const statements = [
     db.prepare('DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at <= unixepoch() LIMIT 50)'),
-    // A reset between password verification and session creation must win.
+    // Recheck both the password and lock inside the session-creation transaction.
     db.prepare('INSERT INTO sessions(token_hash, user_id, expires_at) SELECT ?, id, unixepoch() + ? FROM users ' +
-      'WHERE id = ? AND email = ? AND (? IS NULL OR password_verifier = ?)')
-      .bind(await digest(session), duration, user.id, email, user.password_verifier ?? null, user.password_verifier ?? null)
+      'WHERE id = ? AND email = ? AND (? IS NULL OR password_verifier = ?) AND NOT EXISTS ' +
+      '(SELECT 1 FROM signin_attempts WHERE identity = ? AND locked_until > unixepoch())')
+      .bind(sessionHash, duration, user.id, email, user.password_verifier ?? null, user.password_verifier ?? null,
+        register ? null : identity),
+    db.prepare('DELETE FROM signin_attempts WHERE identity = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)')
+      .bind(identity, sessionHash),
+    db.prepare('DELETE FROM signin_attempts WHERE identity IN (SELECT identity FROM signin_attempts ' +
+      'WHERE updated_at < unixepoch() - 2592000 LIMIT 50)')
   ];
-  if (previous) statements.push(db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await digest(previous)));
+  if (previous) statements.push(db.prepare('DELETE FROM sessions WHERE token_hash = ? AND EXISTS ' +
+    '(SELECT 1 FROM sessions WHERE token_hash = ?)').bind(await digest(previous), sessionHash));
   const [, created] = await db.batch(statements);
-  if ((created.meta ?? created).changes === 0) throw new Problem(401, 'invalid_login');
+  if ((created.meta ?? created).changes === 0) {
+    requireUnlocked(await attempts(db, identity));
+    throw new Problem(401, 'invalid_login');
+  }
   return { user, cookie: cookie(session, duration) };
+}
+
+// The edge handler returns the same response before this work runs for any
+// valid address. Only a registered address in D1 can receive a link.
+async function sendReset(env, email) {
+  const db = env.DB;
+  const token = randomHex(32);
+  const hash = await digest(token);
+  const [, , issued] = await db.batch([
+    db.prepare('DELETE FROM password_resets WHERE expires_at <= unixepoch()'),
+    db.prepare("DELETE FROM reset_budget WHERE day < date('now')"),
+    db.prepare(
+      'INSERT INTO password_resets(token_hash, user_id) SELECT ?, id FROM users u WHERE email = ? ' +
+      "AND COALESCE((SELECT messages FROM reset_budget WHERE day = date('now')), 0) < 90 " +
+      'AND NOT EXISTS (SELECT 1 FROM password_resets WHERE user_id = u.id AND issued_at > unixepoch() - 60) ' +
+      'AND (SELECT count(*) FROM password_resets WHERE user_id = u.id) < 3'
+    ).bind(hash, email)
+  ]);
+  if (!(issued.meta ?? issued).changes) return;
+  try {
+    await env.EMAIL.send({
+      from: 'no-reply@csrevision.uk', to: email, subject: 'Reset your CSRevision password',
+      text: 'Someone asked to reset the password for this CSRevision account.\n\n' +
+        'Choose a new password using this link within 15 minutes. The link works once.\n\n' +
+        'https://csrevision.org.uk/reset-password.html#' + token + '\n\n' +
+        'If you did not ask for this, ignore this email. Your password will stay the same.'
+    });
+  } catch {
+    await db.prepare('DELETE FROM password_resets WHERE token_hash = ?').bind(hash).run();
+    throw new Error('Delivery failed');
+  }
+}
+
+export async function requestReset(env, data, ctx) {
+  const email = cleanEmail(data.email);
+  if (!env.EMAIL?.send) throw new Problem(503, 'unavailable');
+  await limit(env.ACCOUNT_LIMIT, 'reset:' + email);
+  ctx.waitUntil(sendReset(env, email).catch(() => console.error('RESET_DELIVERY_FAILED')));
+  return { body: { accepted: true } };
+}
+
+export async function resetPassword(env, data) {
+  if (!isKey(data.token)) throw new Problem(400, 'invalid_reset');
+  if (!isKey(data.key) || !isSalt(data.salt)) throw new Problem(400, 'invalid_request');
+  const db = env.DB;
+  const hash = await digest(data.token);
+  const row = await db.prepare('SELECT u.id, u.email FROM password_resets r JOIN users u ON u.id = r.user_id ' +
+    'WHERE r.token_hash = ? AND r.expires_at > unixepoch()').bind(hash).first();
+  if (!row) throw new Problem(400, 'invalid_reset');
+  const salt = randomHex(16);
+  const stored = await verifier(env.ACCOUNT_PEPPER, row.id, salt, data.key);
+  // The first successful UPDATE consumes the link via trigger. A parallel
+  // request, email change or teacher reset cannot reuse it.
+  const [changed] = await db.batch([
+    db.prepare('UPDATE users SET login_salt = ?, password_salt = ?, password_verifier = ?, ' +
+      'student_version = student_version + 1 WHERE id = ? AND EXISTS (SELECT 1 FROM password_resets ' +
+      'WHERE user_id = users.id AND token_hash = ? AND expires_at > unixepoch())')
+      .bind(data.salt, salt, stored, row.id, hash),
+    db.prepare('DELETE FROM signin_attempts WHERE identity = ? AND EXISTS ' +
+      '(SELECT 1 FROM users WHERE id = ? AND password_verifier = ?)')
+      .bind(await emailTag(env, 'csr-failures', row.email), row.id, stored)
+  ]);
+  if (!(changed.meta ?? changed).changes) throw new Problem(400, 'invalid_reset');
+  return { body: { changed: true } };
 }
 
 export async function profile(db, user) {
