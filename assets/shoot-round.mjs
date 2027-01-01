@@ -1,11 +1,13 @@
 import { drawRound, SPARES, PASSES } from './shoot-1-1.mjs';
 
+export const FEEDBACK_MS = 4000;
+
 export function newRound(random = Math.random) {
-  return { questions: drawRound(random), index: 0, score: 0, spares: SPARES, answers: [], outcome: null };
+  return { questions: drawRound(random), index: 0, score: 0, spares: SPARES, answers: [], outcome: null, feedbackLeft: FEEDBACK_MS };
 }
 
 // One initial shot belongs to each question. Only a second or third shot
-// consumes a spare. Passing or skipping cannot bank the initial shot.
+// consumes a spare. Letting a bird escape cannot bank the initial shot.
 export function fire(round, choice) {
   if (round.outcome) return false;
   const q = round.questions[round.index];
@@ -25,16 +27,24 @@ export function fire(round, choice) {
   return true;
 }
 
-export function finishQuestion(round, reason) {
+export function birdEscaped(round) {
   if (round.outcome) return;
   round.answers[round.index] ??= { id: round.questions[round.index].id, shots: [] };
-  round.outcome = reason;
+  round.outcome = 'escaped';
 }
 
-export function nextQuestion(round) {
-  if (!round.outcome || round.index === round.questions.length - 1) return false;
+export function complete(round) {
+  return !!round.outcome && round.index === round.questions.length - 1;
+}
+
+// Only time spent viewing a resolved question counts. The final result stays put.
+export function advanceFeedback(round, activeMs) {
+  if (!round.outcome || complete(round)) return false;
+  round.feedbackLeft -= activeMs;
+  if (round.feedbackLeft > 0) return false;
   round.index++;
   round.outcome = null;
+  round.feedbackLeft = FEEDBACK_MS;
   return true;
 }
 

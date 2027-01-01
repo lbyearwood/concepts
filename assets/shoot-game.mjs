@@ -1,6 +1,6 @@
 import { api } from './account-api.mjs?v=5';
 import { onSessionChange } from './account-session.mjs?v=1';
-import { newRound, fire, finishQuestion, nextQuestion, flightAt, flightPlan } from './shoot-round.mjs';
+import { newRound, fire, birdEscaped, complete, advanceFeedback, flightAt, flightPlan } from './shoot-round.mjs?v=2';
 import { LENGTH, SPARES } from './shoot-1-1.mjs';
 import { bird, icon } from './shoot-art.mjs';
 
@@ -38,11 +38,13 @@ game.innerHTML = `
   <div class="hunt-footer">
     <div class="hunt-info" role="status" aria-atomic="true"></div>
     <button type="button" class="hunt-retry" hidden>Retry save</button>
-    <button type="button" class="hunt-next" hidden></button>
+    <span class="hunt-countdown" role="timer" hidden></span>
+    <button type="button" class="hunt-replay" hidden>Play again${icon('again')}</button>
   </div>`;
 const sky = find('.hunt-sky'), flock = find('.hunt-flock'), info = find('.hunt-info');
 const pause = find('.hunt-pause'), resume = find('.hunt-resume'), audio = find('.hunt-audio');
-const onward = find('.hunt-next'), retry = find('.hunt-retry'), title = find('h3');
+const replay = find('.hunt-replay'), retry = find('.hunt-retry'), title = find('h3');
+const countdown = find('.hunt-countdown');
 const score = find('#hunt-points'), ammo = find('#hunt-ammo'), progress = find('.hunt-progress');
 const sound = window.CSRTutorialTypingSound.createTypingSound({
   createContext: () => new AudioContext(),
@@ -77,10 +79,10 @@ function setPaused(value) {
   control(pause, paused ? 'play' : 'pause', paused ? 'Resume game' : 'Pause game');
   if (paused) sound.stop();
   if (targets) for (const item of targets) item.el.disabled = paused || item.hit || !!round.outcome;
-  if (!paused && game.open && !round.outcome) animate();
+  if (!paused && game.open && !complete(round)) animate();
 }
 function togglePause() {
-  if (round.outcome) return;
+  if (complete(round)) return;
   setPaused(!paused);
   (paused ? resume : pause).focus({ preventScroll: true });
 }
@@ -109,7 +111,7 @@ function position() {
     if (!visible) {
       item.active = false;
       if (flight.gone && item.choice === question().answer && !round.outcome) {
-        finishQuestion(round, 'escaped');
+        birdEscaped(round);
         reveal();
         return;
       }
@@ -127,11 +129,17 @@ function position() {
   }
 }
 function animate(now = performance.now()) {
-  if (paused || document.hidden || !game.open || round.outcome) return;
-  if (previous !== null) elapsed += Math.min(100, Math.max(0, now - previous));
+  if (paused || document.hidden || !game.open || complete(round)) return;
+  const delta = previous === null ? 0 : Math.max(0, now - previous);
   previous = now;
-  position();
-  if (!round.outcome) frame = requestAnimationFrame(animate);
+  if (round.outcome) {
+    if (advanceFeedback(round, delta)) return present();
+    showCountdown();
+  } else {
+    elapsed += Math.min(100, delta);
+    position();
+  }
+  if (!complete(round)) frame = requestAnimationFrame(animate);
 }
 function question() { return round.questions[round.index]; }
 function makeTarget(choice, i) {
@@ -156,7 +164,7 @@ function present() {
   sound.stop();
   elapsed = 0;
   lastShot = -Infinity;
-  onward.hidden = retry.hidden = true;
+  countdown.hidden = replay.hidden = retry.hidden = true;
   sky.classList.remove('resolved');
   pause.disabled = false;
   find('.hunt-index').textContent = '1.1  /  Question ' + (round.index + 1) + ' of ' + LENGTH;
@@ -171,17 +179,18 @@ function present() {
   setPaused(false);
   title.focus({ preventScroll: true });
 }
-function action(label, glyph) {
-  onward.hidden = false;
-  onward.innerHTML = label + icon(glyph);
+function showCountdown() {
+  const label = 'Next in ' + Math.ceil(round.feedbackLeft / 1000) + 's';
+  if (countdown.textContent !== label) countdown.textContent = label;
 }
 function reveal() {
-  stop();
+  // Keep the same animation clock for flights and feedback. Pause and Close stop both.
+  previous = null;
   const correct = round.outcome === 'correct';
-  const final = round.index === LENGTH - 1;
+  const final = complete(round);
   const q = question();
   sky.classList.add('resolved');
-  pause.disabled = true;
+  pause.disabled = final;
   for (const item of targets) {
     item.el.disabled = true;
     item.el.classList.toggle('solution', item.choice === q.answer);
@@ -195,10 +204,13 @@ function reveal() {
     find('.hunt-index').textContent = 'Round complete · ' + round.score + ' out of ' + LENGTH;
     title.textContent = Math.round(round.score * 100 / LENGTH) + '%';
     game.classList.add('finished');
-    action('Play again', 'again');
+    replay.hidden = false;
+    replay.focus({ preventScroll: true });
     void save(round);
-  } else action('Next', 'arrow');
-  onward.focus({ preventScroll:true });
+  } else {
+    showCountdown();
+    countdown.hidden = false;
+  }
 }
 
 function shoot(target) {
@@ -216,8 +228,7 @@ function shoot(target) {
   if (round.outcome) return reveal();
   info.className = 'hunt-info lost';
   info.replaceChildren(make('strong', '', target ? 'Wrong bird.' : 'Missed!'),
-    document.createTextNode(' Shoot again with a spare or skip this question.'));
-  action('Skip', 'arrow');
+    document.createTextNode(' Try again with a spare before the correct bird flies away.'));
 }
 
 async function save(attempt) {
@@ -275,14 +286,7 @@ find('.hunt-close').addEventListener('click', () => game.close());
 pause.addEventListener('click', togglePause);
 resume.addEventListener('click', togglePause);
 audio.addEventListener('click', () => { sound.setEnabled(!sound.enabled); showSound(); });
-onward.addEventListener('click', () => {
-  if (!round.outcome) {
-    finishQuestion(round, 'skipped');
-    return reveal();
-  }
-  if (nextQuestion(round)) present();
-  else start();
-});
+replay.addEventListener('click', start);
 retry.addEventListener('click', () => void save(round));
 sky.addEventListener('click', event => {
   if (paused || round.outcome || event.target.closest('button')) return;
@@ -306,7 +310,7 @@ onSessionChange(() => { if (game.open) game.close(); });
 document.addEventListener('visibilitychange', () => {
   if (!game.open || !document.hidden) return;
   sound.stop();
-  if (!round.outcome) setPaused(true);
+  if (!complete(round)) setPaused(true);
 });
 window.addEventListener('pagehide', () => { stop(); sound.dispose(); });
-window.addEventListener('pageshow', e => { if (e.persisted && game.open && !round.outcome) setPaused(true); });
+window.addEventListener('pageshow', e => { if (e.persisted && game.open && !complete(round)) setPaused(true); });

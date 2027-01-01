@@ -162,8 +162,10 @@ displayed percentages are rounded, including for the red (0–50), amber
 **Shoot the answer** on topic 1.1 draws two random questions from each of five
 sets. A correct bird earns one point. Each question has one shot and the whole
 round shares two additional shots. A missed question earns zero. Students can
-pause, use number keys or wait for up to three passes. Wordsearch is a
-placeholder and has no score.
+pause, use number keys or wait for up to three passes. Resolved questions
+advance automatically after four seconds of feedback. Pausing also pauses
+that countdown. The last result stays visible until replay or close.
+Wordsearch is a placeholder and has no score.
 
 Only a finished round posts its question IDs and shot choices to
 `/activities/shoot/complete`. The Worker checks the session visit, question set,

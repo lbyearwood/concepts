@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { drawRound, gradeRound, PASSES, LENGTH, SPARES, sets } from '../assets/shoot-1-1.mjs';
-import { flightPlan, flightAt, fire, finishQuestion, newRound, nextQuestion } from '../assets/shoot-round.mjs';
+import { flightPlan, flightAt, fire, birdEscaped, newRound, advanceFeedback, complete, FEEDBACK_MS } from '../assets/shoot-round.mjs';
 
 test('1.1 contains 30 independent questions with exactly one correct target each', () => {
   const all = sets.flat();
@@ -59,7 +59,7 @@ test('only two retries in a round, misses cost a shot, no borrowing or duplicate
   const current = () => game.questions[game.index];
   const wrong = () => current().options.find(x => x !== current().answer);
   assert.equal(game.spares, SPARES);
-  assert.equal(nextQuestion(game), false);
+  assert.equal(advanceFeedback(game, FEEDBACK_MS), false);
   assert.equal(fire(game, wrong()), true);
   assert.equal(fire(game, wrong()), false);
   assert.equal(game.spares, 2);
@@ -67,29 +67,29 @@ test('only two retries in a round, misses cost a shot, no borrowing or duplicate
   assert.equal(game.score, 1);
   assert.equal(fire(game, null), false);
   assert.equal(game.spares, 1);
-  assert.ok(nextQuestion(game));
+  assert.ok(advanceFeedback(game, FEEDBACK_MS));
   assert.ok(fire(game, null));
   assert.equal(game.spares, 1);
   assert.ok(fire(game, null));
   assert.equal(game.spares, 0);
   assert.equal(game.outcome, 'incorrect');
-  assert.ok(nextQuestion(game));
+  assert.ok(advanceFeedback(game, FEEDBACK_MS));
   assert.equal(game.spares, 0);
   assert.ok(fire(game, wrong()));
   assert.equal(game.outcome, 'incorrect');
-  while (nextQuestion(game)) fire(game, current().answer);
+  while (advanceFeedback(game, FEEDBACK_MS)) fire(game, current().answer);
   assert.deepEqual(gradeRound(game.answers), { score: 8, total: 10 });
   assert.equal(game.score, 8);
   assert.equal(newRound().spares, 2);
 });
 
-test('a bird escaping or a learner skipping never uses a spare or awards points', () => {
+test('a bird escaping with or without a first shot never uses a spare or awards points', () => {
   const game = newRound();
   do {
     if (game.index % 2) fire(game, null);
-    finishQuestion(game, game.index % 2 ? 'skipped' : 'escaped');
+    birdEscaped(game);
     assert.equal(fire(game, game.questions[game.index].answer), false);
-  } while (nextQuestion(game));
+  } while (advanceFeedback(game, FEEDBACK_MS));
   assert.equal(game.spares, 2);
   assert.deepEqual(gradeRound(game.answers), { score: 0, total: 10 });
 });
@@ -104,4 +104,56 @@ test('the grader rejects missing questions, duplicate choices, unexpected answer
   assert.equal(gradeRound([...rows.slice(0,9), rows[0]]), null);
   assert.equal(gradeRound(rows.slice(1)), null);
   assert.equal(gradeRound(rows.map(r => ({ ...r, shots:[null, ...r.shots] }))), null);
+});
+
+test('a correct hit shows four seconds of feedback and advances once without a click', () => {
+  const game = newRound();
+  assert.equal(FEEDBACK_MS, 4000);
+  assert.equal(advanceFeedback(game, 8000), false);
+  assert.ok(fire(game, game.questions[0].answer));
+  assert.equal(advanceFeedback(game, 1500), false);
+  assert.equal(game.feedbackLeft, 2500);
+  assert.equal(advanceFeedback(game, 0), false);
+  assert.equal(advanceFeedback(game, 2499), false);
+  assert.equal(game.index, 0);
+  assert.ok(advanceFeedback(game, 1));
+  assert.equal(game.index, 1);
+  assert.equal(game.score, 1);
+  assert.equal(game.feedbackLeft, FEEDBACK_MS);
+  assert.equal(advanceFeedback(game, 5000), false);
+  assert.equal(game.index, 1);
+});
+
+test('spares stay playable until the answer escapes or shots are exhausted', () => {
+  const game = newRound();
+  assert.ok(fire(game, null));
+  assert.equal(advanceFeedback(game, FEEDBACK_MS), false);
+  assert.equal(game.spares, 2);
+  birdEscaped(game);
+  assert.equal(advanceFeedback(game, FEEDBACK_MS - 1), false);
+  assert.ok(advanceFeedback(game, 30));
+  for (let i = 0; i < 3; i++) assert.ok(fire(game, null));
+  assert.equal(game.outcome, 'incorrect');
+  assert.equal(advanceFeedback(game, FEEDBACK_MS - 1), false);
+  assert.ok(advanceFeedback(game, 32));
+  assert.equal(game.index, 2);
+  assert.equal(game.spares, 0);
+});
+
+test('the last question holds the completed score and a new round has a fresh clock', () => {
+  const game = newRound();
+  for (let i = 0; i < LENGTH; i++) {
+    assert.equal(complete(game), false);
+    assert.ok(fire(game, game.questions[i].answer));
+    assert.equal(advanceFeedback(game, FEEDBACK_MS), i < LENGTH - 1);
+  }
+  assert.ok(complete(game));
+  assert.equal(advanceFeedback(game, FEEDBACK_MS * 3), false);
+  assert.equal(game.index, LENGTH - 1);
+  assert.equal(game.score, LENGTH);
+  assert.equal(game.answers.length, LENGTH);
+  const restart = newRound();
+  assert.equal(restart.index, 0);
+  assert.equal(restart.feedbackLeft, FEEDBACK_MS);
+  assert.equal(complete(restart), false);
 });
