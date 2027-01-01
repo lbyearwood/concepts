@@ -217,10 +217,12 @@ the attempt. Only the result is stored, with no card history.
 Crossword on 1.1 chooses one of four connected grids with eight clues. The
 board and clue bank travel inside the protected lesson. Type an entire
 answer from a clue or square. Tap a crossing again to change direction.
-Save and exit submits a partial grid and returns to the topic after the
-service responds. A failed save leaves the grid open for a retry. On a full
-grid Check answers still shows feedback in place. Both send the layout ID
-and one character per shared square to `/activities/crossword/complete`.
+Check answers previews the completed words locally. It keeps the grid
+editable and leaves the previous mark untouched, even on a full grid.
+Save and submit sends the layout ID and one character per shared square
+to `/activities/crossword/complete`. After the service responds, a partial
+grid returns to the topic and a full grid shows the final review in place.
+A failed save leaves the grid open for a retry.
 Only an explicit early finish can include blanks, represented by dots.
 The Worker checks the visit and grid and awards one mark per correct word
 out of eight. Blank, incomplete and incorrect words score zero. For a

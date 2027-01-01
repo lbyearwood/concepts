@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clues, grids } from '../assets/crossword-bank.mjs';
-import { puzzle, newPuzzle, selectSquare, selectWord, typeLetters, erase, move, filled, correct, crosswordAnswers, gradeCrossword } from '../assets/crossword-round.mjs';
+import { puzzle, newPuzzle, selectSquare, selectWord, typeLetters, erase, move, filled, correct, checkWords, crosswordAnswers, gradeCrossword } from '../assets/crossword-round.mjs';
 
 for (const [id, layout] of grids.entries()) {
   test('grid ' + id + ' has only valid clue runs, shared letters, connected words and ordered starts', () => {
@@ -31,6 +31,36 @@ for (const [id, layout] of grids.entries()) {
     assert.equal(reached.size,r.words.length);
     const starts = r.cells.filter(c=>c.number).sort((a,b)=>a.y-b.y||a.x-b.x);
     assert.deepEqual(starts.map(c=>c.number),starts.map((_,i)=>i+1));
+  });
+
+  test('grid ' + id + ' checks filled words without submitting or locking further edits', () => {
+    const r = puzzle(id);
+    checkWords(r);
+    assert.ok(r.checked.every(state => state === ''));
+    typeLetters(r,layout.across[0][0]);
+    typeLetters(r,'Z'.repeat(layout.across[1][0].length));
+    const before = crosswordAnswers(r,true);
+    checkWords(r);
+    assert.deepEqual(r.checked,['Correct','Incorrect','','','','','','']);
+    assert.deepEqual(crosswordAnswers(r,true),before);
+    assert.equal(r.result,undefined);
+    selectWord(r,1);
+    assert.equal(r.checked[1],'Incorrect');
+    typeLetters(r,layout.across[1][0]);
+    assert.equal(r.checked,null);
+    checkWords(r);
+    assert.equal(r.checked[1],'Correct');
+    r.letters = r.cells.map(cell => cell.letter);
+    checkWords(r);
+    assert.ok(r.checked.every(state => state === 'Correct'));
+    assert.equal(r.result,undefined);
+    const crossing = r.cells.findIndex(cell => cell.words.length === 2);
+    selectSquare(r,crossing);
+    erase(r,false);
+    assert.equal(r.checked,null);
+    checkWords(r);
+    assert.equal(r.checked.filter(state => state === '').length,2);
+    assert.deepEqual(gradeCrossword(crosswordAnswers(r,true)),{score:6,total:8});
   });
 
   test('grid ' + id + ' saves only correct words on an intentional early finish', () => {

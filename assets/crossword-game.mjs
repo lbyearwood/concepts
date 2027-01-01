@@ -2,7 +2,7 @@ import { api } from './account-api.mjs?v=5';
 import { onSessionChange } from './account-session.mjs?v=1';
 import { createCelebration } from './game-celebration.mjs?v=1';
 import { icon } from './shoot-art.mjs';
-import { newPuzzle, selectWord, selectSquare, typeLetters, erase, move, filled, correct, crosswordAnswers, gradeCrossword } from './crossword-round.mjs?v=2';
+import { newPuzzle, selectWord, selectSquare, typeLetters, erase, move, filled, correct, checkWords, crosswordAnswers, gradeCrossword } from './crossword-round.mjs?v=3';
 
 const game = document.getElementById('crossword-game');
 const routes = window.CSRRoutes;
@@ -42,14 +42,14 @@ game.innerHTML = `
   </div>
   <footer class="cw-footer">
     <div role="status" aria-atomic="true"><span class="cw-note"></span> <span class="cw-save"></span></div>
-    <button class="cw-retry" type="button" hidden>Retry save</button>
-    <button class="cw-check" type="button">Save and exit</button>
+    <button class="cw-check" type="button">Check answers</button>
+    <button class="cw-submit" type="button">Save and submit</button>
     <button class="cw-again" type="button" hidden>Play again</button>
   </footer>
   <span class="cw-sr" id="cw-description" aria-live="polite"></span>`;
 
 const board = find('board'), input = find('input'), active = find('current');
-const check = find('check'), again = find('again'), retry = find('retry');
+const check = find('check'), submit = find('submit'), again = find('again');
 const mute = find('mute'), note = find('note'), status = find('save');
 const launch = document.querySelector('.crossword-launch');
 const description = launch.querySelector('.activity-card-description');
@@ -86,8 +86,11 @@ function render() {
   const count = round.words.filter(w => filled(round, w)).length;
   find('progress').textContent = done ? round.result.score + ' / ' + round.words.length :
     count + ' / ' + round.words.length + ' filled';
+  const states = round.words.map((w,i) => done ? (correct(round,w) ? 'Correct' : 'Incorrect') :
+    round.checked?.[i] ?? (filled(round,w) ? 'Filled' : ''));
+  const selected = states[round.word];
   active.querySelector('b').textContent = label(word) + ' (' + word.squares.length + ')' +
-    (done ? (correct(round, word) ? ' ✓' : ' ✕') : '');
+    (selected === 'Correct' ? ' ✓' : selected === 'Incorrect' ? ' ✕' : '');
   active.querySelector('span').textContent = word.clue;
   squares.forEach((el, i) => {
     el.lastChild.textContent = round.letters[i];
@@ -95,18 +98,22 @@ function render() {
     el.classList.toggle('cw-lit', column !== -1);
     if (column !== -1) el.style.setProperty('--place', column + 1);
     el.classList.toggle('cw-here', !done && word.squares[round.cursor] === i);
-    if (done) el.classList.add(round.letters[i] === round.cells[i].letter ? 'cw-right' : 'cw-wrong');
+    // Preview whole words. At a crossing, a correct word confirms the shared letter.
+    const cell = round.cells[i];
+    const right = done ? round.letters[i] === cell.letter : cell.words.some(n => states[n] === 'Correct');
+    el.classList.toggle('cw-right', right);
+    el.classList.toggle('cw-wrong', !right && (done || cell.words.some(n => states[n] === 'Incorrect')));
   });
   buttons.forEach((button,i) => {
     const w = round.words[i];
     button.setAttribute('aria-current', String(i === round.word));
-    const state = done ? (correct(round, w) ? 'Correct' : 'Incorrect') : filled(round, w) ? 'Filled' : '';
+    const state = states[i];
     button.dataset.state = state;
     button.setAttribute('aria-label', label(w) + '. ' + w.clue + ' ' + w.squares.length + ' letters. ' + state);
   });
   if (!done) {
     const full = complete();
-    check.textContent = full ? 'Check answers' : 'Save and exit';
+    status.textContent = '';
     const index = word.squares[round.cursor];
     board.style.setProperty('--length', word.squares.length);
     input.style.setProperty('--place', round.cursor + 1);
@@ -114,6 +121,12 @@ function render() {
     input.setAttribute('aria-label', label(word) + '. ' + word.clue);
     find('sr').textContent = label(word) + ', letter ' + (round.cursor + 1) + ' of ' + word.squares.length +
       ', ' + (round.letters[index] || 'blank') + '. ' + word.squares.map(i => round.letters[i] || '–').join(' ');
+    if (round.checked) {
+      const score = states.filter(state => state === 'Correct').length;
+      note.textContent = count ? score + ' correct, ' + (count - score) + ' incorrect. Not submitted.' :
+        'Finish a word to check it.';
+      return;
+    }
     note.textContent = full ? 'All words filled. Ready to check?' :
       round.after && filled(round, word) ? 'Choose the next clue or press Enter.' :
       'Choose a clue and type. Blanks score zero.';
@@ -176,8 +189,8 @@ function clear() {
   find('across').replaceChildren();
   find('down').replaceChildren();
   status.textContent = find('sr').textContent = '';
-  retry.hidden = again.hidden = true;
-  input.hidden = check.hidden = false;
+  again.hidden = true;
+  input.hidden = check.hidden = submit.hidden = false;
   freezeEntry(false);
   game.classList.remove('cw-done');
 }
@@ -198,67 +211,70 @@ function prepare() {
 
 function clearReceipt() {
   clearTimeout(receiptTimer);
+  launch.classList.remove('cw-receipt');
   description.textContent = descriptionText;
 }
 
 function freezeEntry(saving) {
   find('work').inert = saving;
-  check.disabled = find('close').disabled = saving;
+  check.disabled = submit.disabled = find('close').disabled = saving;
 }
 
-async function save(attempt, exit = false) {
-  if (!attempt || attempt !== round || attempt.saving) return;
-  if (exit ? attempt.result || complete() : !attempt.result) return;
+function preview() {
+  if (!round || round.result || round.saving) return;
+  checkWords(round);
+  render();
+}
+
+async function save(attempt) {
+  if (!attempt || attempt !== round || attempt.saving || attempt.result) return;
+  const partial = !complete();
+  const answers = crosswordAnswers(attempt, partial);
   attempt.saving = true;
-  retry.hidden = true;
-  if (exit) {
-    freezeEntry(true);
-    note.textContent = '';
-  }
+  freezeEntry(true);
+  note.textContent = '';
   status.textContent = 'Saving…';
   try {
     if (!visit || visit !== routes.visit()) throw new Error('signed_out');
-    const answers = exit ? crosswordAnswers(attempt, true) : attempt.answers;
     const saved = await api('/activities/crossword/complete', { visit, answers });
     if (round !== attempt || !game.open) return;
-    if (exit) {
-      const { score, total } = saved.saved ? saved : gradeCrossword(answers);
+    const result = saved.saved ? saved : gradeCrossword(answers);
+    const { score, total } = result;
+    if (partial) {
       game.close();
+      launch.classList.add('cw-receipt');
       description.textContent = (saved.saved ? 'Saved' : 'Practice only') +
         ' · ' + score + '/' + total + ' (' + Math.round(score * 100 / total) + '%)';
       receiptTimer = setTimeout(clearReceipt, 8000);
     } else {
       status.textContent = saved.saved ? 'Saved to My results' : 'Practice round';
+      finish(result);
     }
   } catch {
     if (round !== attempt) return;
-    status.textContent = exit ? 'Score not saved. Try again.' : 'Score not saved';
-    retry.hidden = exit;
+    status.textContent = 'Score not saved. Try again.';
   } finally {
     attempt.saving = false;
-    if (exit && round === attempt) {
+    if (round === attempt) {
       freezeEntry(false);
-      if (game.open) check.focus({ preventScroll:true });
+      if (game.open && !attempt.result) submit.focus({ preventScroll:true });
     }
   }
 }
 
-function finish() {
-  if (!round || round.result || !complete()) return;
-  round.answers = crosswordAnswers(round);
-  round.result = gradeCrossword(round.answers);
+function finish(result) {
+  round.result = result;
   const {score, total} = round.result;
   const won = celebration.finish(round, score, total);
   void sound.answer(score === total, won).then(showSound);
   game.classList.add('cw-done');
-  input.hidden = check.hidden = true;
+  input.hidden = check.hidden = submit.hidden = true;
   find('sr').textContent = '';
   again.hidden = false;
   note.textContent = (score === total ? 'All correct! ' : score + ' of ' + total + ' correct · ') +
     Math.round(score * 100 / total) + '%';
   render();
   again.focus({ preventScroll:true });
-  void save(round);
 }
 
 input.addEventListener('keydown', event => {
@@ -313,14 +329,11 @@ input.addEventListener('focus', prime);
 find('prev').addEventListener('click', () => step(-1));
 find('next').addEventListener('click', () => step(1));
 active.addEventListener('click', focusEntry);
-check.addEventListener('click', () => {
-  if (complete()) finish();
-  else void save(round, true);
-});
+check.addEventListener('click', preview);
+submit.addEventListener('click', () => void save(round));
 game.addEventListener('cancel', event => {
-  if (round?.saving && !round.result) event.preventDefault();
+  if (round?.saving) event.preventDefault();
 });
-retry.addEventListener('click', () => void save(round));
 again.addEventListener('click', prepare);
 mute.addEventListener('click', () => {
   sound.setEnabled(!sound.enabled);

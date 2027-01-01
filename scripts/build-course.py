@@ -253,10 +253,10 @@ def activity_menu_page(html, games=None):
         if 'id="match-game"' not in html:
             html = html.replace('</body>', '  <dialog id="match-game" aria-labelledby="match-title"></dialog>\n</body>', 1)
         if 'assets/crossword-game.mjs' not in html:
-            html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/crossword-game.css?v=2">
-  <script type="module" src="../../assets/crossword-game.mjs?v=2"></script>
+            html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/crossword-game.css?v=3">
+  <script type="module" src="../../assets/crossword-game.mjs?v=3"></script>
 </head>''', 1)
-        html = re.sub(r'(assets/crossword-game\.(?:css|mjs))\?v=\d+', r'\1?v=2', html)
+        html = re.sub(r'(assets/crossword-game\.(?:css|mjs))\?v=\d+', r'\1?v=3', html)
         if 'id="crossword-game"' not in html:
             html = html.replace('</body>', '  <dialog id="crossword-game" aria-labelledby="crossword-title"></dialog>\n</body>', 1)
     stylesheet = 'topic-activities.css?v=4'

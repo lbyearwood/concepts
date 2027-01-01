@@ -74,6 +74,7 @@ export function typeLetters(round, text) {
     if (!/^[a-z]$/i.test(char)) continue;
     if (round.after && !nextBlank(round)) return;
     const squares = round.words[round.word].squares;
+    round.checked = null;
     round.letters[squares[round.cursor]] = char.toUpperCase();
     round.after = round.cursor === squares.length - 1;
     if (!round.after) ++round.cursor;
@@ -81,6 +82,7 @@ export function typeLetters(round, text) {
 }
 
 export function erase(round, backwards) {
+  round.checked = null;
   if (backwards && !round.after && round.cursor > 0) --round.cursor;
   round.after = false;
   round.letters[round.words[round.word].squares[round.cursor]] = '';
@@ -104,13 +106,22 @@ export function correct(round, word) {
   return word.squares.every(i => round.letters[i] === round.cells[i].letter);
 }
 
+// A check gives feedback on whole entries without finishing the attempt.
+// Editing any square invalidates the check, including both words at a crossing.
+export function checkWords(round) {
+  round.checked = round.words.map(word => {
+    if (!filled(round, word)) return '';
+    return correct(round, word) ? 'Correct' : 'Incorrect';
+  });
+}
+
 // Preserve every square's position, including gaps before and between answers.
 export function crosswordAnswers(round, finishEarly = false) {
   const letters = round.letters.map(letter => letter || '.').join('');
   return finishEarly ? { id: round.id, letters, finishEarly: true } : { id: round.id, letters };
 }
 
-// Only Save and exit can submit blanks. The Worker always derives the mark.
+// Only an explicit early submission can include blanks. The Worker derives the mark.
 export function gradeCrossword(answers) {
   const early = answers?.finishEarly === true;
   if (!answers || Object.keys(answers).length !== (early ? 3 : 2)) return null;
