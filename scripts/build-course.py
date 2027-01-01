@@ -228,11 +228,11 @@ def activity_menu_page(html, shoot=None):
     if shoot:
         html = html.replace('assets/routes.js?v=1', 'assets/routes.js?v=2')
         if 'assets/shoot-game.mjs' not in html:
-            html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/shoot-game.css?v=2">
+            html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/shoot-game.css?v=3">
   <script defer src="../../assets/tutorial-typing-sound.js?v=4"></script>
-  <script type="module" src="../../assets/shoot-game.mjs?v=2"></script>
+  <script type="module" src="../../assets/shoot-game.mjs?v=3"></script>
 </head>''', 1)
-        html = re.sub(r'(assets/shoot-game\.(?:css|mjs))\?v=\d+', r'\1?v=2', html)
+        html = re.sub(r'(assets/shoot-game\.(?:css|mjs))\?v=\d+', r'\1?v=3', html)
         if 'id="shoot-game"' not in html:
             html = html.replace('</body>', '  <dialog id="shoot-game" aria-labelledby="shoot-title"></dialog>\n</body>', 1)
     stylesheet = 'topic-activities.css?v=4'

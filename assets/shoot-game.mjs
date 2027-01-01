@@ -1,6 +1,6 @@
 import { api } from './account-api.mjs?v=5';
 import { onSessionChange } from './account-session.mjs?v=1';
-import { newRound, fire, birdEscaped, complete, advanceFeedback, flightAt, flightPlan } from './shoot-round.mjs?v=2';
+import { newRound, startRound, fire, birdEscaped, complete, advanceFeedback, flightAt, flightPlan } from './shoot-round.mjs?v=3';
 import { LENGTH, SPARES } from './shoot-1-1.mjs';
 import { bird, icon } from './shoot-art.mjs';
 
@@ -28,11 +28,20 @@ game.innerHTML = `
   <div class="hunt-progress" aria-hidden="true"></div>
   <section class="hunt-question" aria-live="polite" aria-atomic="true">
     <p class="hunt-index"></p>
-    <h3 tabindex="-1"></h3>
+    <h3 id="hunt-prompt" tabindex="-1"></h3>
   </section>
   <div class="hunt-sky" role="group" aria-label="Flying answers">
     <div class="hunt-sun" aria-hidden="true"></div>
     <div class="hunt-flock"></div>
+    <section class="hunt-intro" aria-labelledby="hunt-how">
+      <h3 id="hunt-how">How to play</h3>
+      <ul id="hunt-rules">
+        <li>${icon('sight')}<span>Click or tap the correct bird, or press its number <strong>(1–5)</strong>.</span></li>
+        <li>${icon('again')}<span>Wait for the right bird. It can fly past up to <strong>3 times</strong>.</span></li>
+        <li>${icon('star')}<span><strong>One shot</strong> per question, plus <strong>2 spares</strong> for the whole round.</span></li>
+      </ul>
+      <button type="button" class="hunt-start" aria-describedby="hunt-prompt hunt-rules">${icon('play')}Start</button>
+    </section>
     <button type="button" class="hunt-resume" hidden>${icon('play')} Resume</button>
   </div>
   <div class="hunt-footer">
@@ -43,7 +52,8 @@ game.innerHTML = `
   </div>`;
 const sky = find('.hunt-sky'), flock = find('.hunt-flock'), info = find('.hunt-info');
 const pause = find('.hunt-pause'), resume = find('.hunt-resume'), audio = find('.hunt-audio');
-const replay = find('.hunt-replay'), retry = find('.hunt-retry'), title = find('h3');
+const intro = find('.hunt-intro'), startButton = find('.hunt-start'), footer = find('.hunt-footer');
+const replay = find('.hunt-replay'), retry = find('.hunt-retry'), title = find('#hunt-prompt');
 const countdown = find('.hunt-countdown');
 const score = find('#hunt-points'), ammo = find('#hunt-ammo'), progress = find('.hunt-progress');
 const sound = window.CSRTutorialTypingSound.createTypingSound({
@@ -73,16 +83,16 @@ function stop() {
 }
 function setPaused(value) {
   stop();
-  paused = value;
+  paused = round.started && value;
   sky.classList.toggle('paused', paused);
-  resume.hidden = !value;
+  resume.hidden = !paused;
   control(pause, paused ? 'play' : 'pause', paused ? 'Resume game' : 'Pause game');
   if (paused) sound.stop();
   if (targets) for (const item of targets) item.el.disabled = paused || item.hit || !!round.outcome;
-  if (!paused && game.open && !complete(round)) animate();
+  if (round.started && !paused && game.open && !complete(round)) animate();
 }
 function togglePause() {
-  if (complete(round)) return;
+  if (!round.started || complete(round)) return;
   setPaused(!paused);
   (paused ? resume : pause).focus({ preventScroll: true });
 }
@@ -129,7 +139,7 @@ function position() {
   }
 }
 function animate(now = performance.now()) {
-  if (paused || document.hidden || !game.open || complete(round)) return;
+  if (!round.started || paused || document.hidden || !game.open || complete(round)) return;
   const delta = previous === null ? 0 : Math.max(0, now - previous);
   previous = now;
   if (round.outcome) {
@@ -164,17 +174,31 @@ function present() {
   sound.stop();
   elapsed = 0;
   lastShot = -Infinity;
-  countdown.hidden = replay.hidden = retry.hidden = true;
+  footer.hidden = countdown.hidden = replay.hidden = retry.hidden = true;
   sky.classList.remove('resolved');
   pause.disabled = false;
   find('.hunt-index').textContent = '1.1  /  Question ' + (round.index + 1) + ' of ' + LENGTH;
   title.replaceChildren(...question().prompt.split('`').map((s,i) =>
     i % 2 ? make('code','',s) : document.createTextNode(s)));
   info.className = 'hunt-info';
-  info.innerHTML = '<strong>Tap a bird or press 1–5.</strong> <span>One shot per question, two spares for the round. Each bird flies past up to 3 times.</span>';
+  info.replaceChildren();
+  updateScore();
+  if (!round.started) {
+    targets = null;
+    flock.replaceChildren();
+    intro.hidden = false;
+    pause.hidden = true;
+    setPaused(false);
+    startButton.focus({ preventScroll: true });
+    return;
+  }
+  releaseBirds();
+}
+function releaseBirds() {
+  intro.hidden = true;
+  pause.hidden = false;
   targets = question().options.map(makeTarget);
   flock.replaceChildren(...targets.map(item => item.region));
-  updateScore();
   measure();
   setPaused(false);
   title.focus({ preventScroll: true });
@@ -190,6 +214,7 @@ function reveal() {
   const final = complete(round);
   const q = question();
   sky.classList.add('resolved');
+  footer.hidden = false;
   pause.disabled = final;
   for (const item of targets) {
     item.el.disabled = true;
@@ -226,6 +251,7 @@ function shoot(target) {
   updateScore();
   void sound.answer(round.outcome === 'correct');
   if (round.outcome) return reveal();
+  footer.hidden = false;
   info.className = 'hunt-info lost';
   info.replaceChildren(make('strong', '', target ? 'Wrong bird.' : 'Missed!'),
     document.createTextNode(' Try again with a spare before the correct bird flies away.'));
@@ -256,7 +282,7 @@ async function save(attempt) {
   }
 }
 
-function start() {
+function prepareRound() {
   game.classList.remove('finished');
   saving = false;
   round = newRound();
@@ -267,11 +293,10 @@ function start() {
   progress.replaceChildren(...round.questions.map(() => make('i','','')));
   showSound();
   present();
-  void sound.unlock();
 }
 function open() {
   game.showModal();
-  start();
+  prepareRound();
 }
 function end() {
   stop();
@@ -286,10 +311,15 @@ find('.hunt-close').addEventListener('click', () => game.close());
 pause.addEventListener('click', togglePause);
 resume.addEventListener('click', togglePause);
 audio.addEventListener('click', () => { sound.setEnabled(!sound.enabled); showSound(); });
-replay.addEventListener('click', start);
+startButton.addEventListener('click', () => {
+  if (!game.open || document.hidden || !startRound(round)) return;
+  void sound.unlock();
+  releaseBirds();
+});
+replay.addEventListener('click', prepareRound);
 retry.addEventListener('click', () => void save(round));
 sky.addEventListener('click', event => {
-  if (paused || round.outcome || event.target.closest('button')) return;
+  if (!round.started || paused || round.outcome || event.target.closest('button')) return;
   const box = sky.getBoundingClientRect();
   const mark = make('i', 'hunt-mark', '');
   mark.style.left = event.clientX - box.left + 'px';
@@ -299,7 +329,7 @@ sky.addEventListener('click', event => {
   shoot(null);
 });
 game.addEventListener('keydown', event => {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+  if (!round.started || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
   if (/^[1-5]$/.test(event.key)) {
     event.preventDefault();
     shoot(targets[Number(event.key) - 1]);
@@ -308,7 +338,7 @@ game.addEventListener('keydown', event => {
 new ResizeObserver(measure).observe(sky);
 onSessionChange(() => { if (game.open) game.close(); });
 document.addEventListener('visibilitychange', () => {
-  if (!game.open || !document.hidden) return;
+  if (!game.open || !round.started || !document.hidden) return;
   sound.stop();
   if (!complete(round)) setPaused(true);
 });

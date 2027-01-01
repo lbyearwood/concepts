@@ -1,7 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { drawRound, gradeRound, PASSES, LENGTH, SPARES, sets } from '../assets/shoot-1-1.mjs';
-import { flightPlan, flightAt, fire, birdEscaped, newRound, advanceFeedback, complete, FEEDBACK_MS } from '../assets/shoot-round.mjs';
+import { flightPlan, flightAt, fire, birdEscaped, newRound, startRound, advanceFeedback, complete, FEEDBACK_MS } from '../assets/shoot-round.mjs';
+
+function playingRound() {
+  const round = newRound();
+  assert.equal(startRound(round), true);
+  return round;
+}
+
+test('the opening prompt stays fixed, with no shots or escape before Start', () => {
+  const game = newRound();
+  const first = game.questions[0];
+  assert.equal(game.started, false);
+  for (const choice of [null, ...first.options]) assert.equal(fire(game, choice), false);
+  birdEscaped(game);
+  assert.equal(advanceFeedback(game, 60000), false);
+  assert.equal(game.index, 0);
+  assert.equal(game.outcome, null);
+  assert.deepEqual(game.answers, []);
+  assert.equal(game.spares, 2);
+  assert.equal(game.score, 0);
+  assert.ok(startRound(game));
+  assert.equal(game.questions[0], first);
+  assert.equal(startRound(game), false);
+  assert.ok(fire(game, first.answer));
+  assert.equal(game.score, 1);
+});
+
+test('Start is only needed once per round, including after replay', () => {
+  const game = playingRound();
+  for (let i = 0; i < LENGTH; i++) {
+    assert.equal(game.index, i);
+    assert.ok(fire(game, game.questions[i].answer));
+    assert.equal(advanceFeedback(game, FEEDBACK_MS), i < LENGTH - 1);
+  }
+  assert.ok(complete(game));
+  const replay = newRound();
+  assert.equal(replay.started, false);
+  assert.equal(fire(replay, null), false);
+  assert.equal(replay.spares, SPARES);
+  assert.ok(startRound(replay));
+  assert.ok(fire(replay, replay.questions[0].answer));
+});
 
 test('1.1 contains 30 independent questions with exactly one correct target each', () => {
   const all = sets.flat();
@@ -55,7 +96,7 @@ test('five flight lanes cover both directions, leave gaps and reverse on up to t
 });
 
 test('only two retries in a round, misses cost a shot, no borrowing or duplicate hits', () => {
-  const game = newRound();
+  const game = playingRound();
   const current = () => game.questions[game.index];
   const wrong = () => current().options.find(x => x !== current().answer);
   assert.equal(game.spares, SPARES);
@@ -84,7 +125,7 @@ test('only two retries in a round, misses cost a shot, no borrowing or duplicate
 });
 
 test('a bird escaping with or without a first shot never uses a spare or awards points', () => {
-  const game = newRound();
+  const game = playingRound();
   do {
     if (game.index % 2) fire(game, null);
     birdEscaped(game);
@@ -107,7 +148,7 @@ test('the grader rejects missing questions, duplicate choices, unexpected answer
 });
 
 test('a correct hit shows four seconds of feedback and advances once without a click', () => {
-  const game = newRound();
+  const game = playingRound();
   assert.equal(FEEDBACK_MS, 4000);
   assert.equal(advanceFeedback(game, 8000), false);
   assert.ok(fire(game, game.questions[0].answer));
@@ -125,7 +166,7 @@ test('a correct hit shows four seconds of feedback and advances once without a c
 });
 
 test('spares stay playable until the answer escapes or shots are exhausted', () => {
-  const game = newRound();
+  const game = playingRound();
   assert.ok(fire(game, null));
   assert.equal(advanceFeedback(game, FEEDBACK_MS), false);
   assert.equal(game.spares, 2);
@@ -141,7 +182,7 @@ test('spares stay playable until the answer escapes or shots are exhausted', () 
 });
 
 test('the last question holds the completed score and a new round has a fresh clock', () => {
-  const game = newRound();
+  const game = playingRound();
   for (let i = 0; i < LENGTH; i++) {
     assert.equal(complete(game), false);
     assert.ok(fire(game, game.questions[i].answer));

@@ -3,13 +3,20 @@ import { drawRound, SPARES, PASSES } from './shoot-1-1.mjs';
 export const FEEDBACK_MS = 4000;
 
 export function newRound(random = Math.random) {
-  return { questions: drawRound(random), index: 0, score: 0, spares: SPARES, answers: [], outcome: null, feedbackLeft: FEEDBACK_MS };
+  return { questions: drawRound(random), started: false, index: 0, score: 0, spares: SPARES, answers: [], outcome: null, feedbackLeft: FEEDBACK_MS };
+}
+
+// The learner can read the first prompt before play. Keep the original draw.
+export function startRound(round) {
+  if (round.started) return false;
+  round.started = true;
+  return true;
 }
 
 // One initial shot belongs to each question. Only a second or third shot
 // consumes a spare. Letting a bird escape cannot bank the initial shot.
 export function fire(round, choice) {
-  if (round.outcome) return false;
+  if (!round.started || round.outcome) return false;
   const q = round.questions[round.index];
   const row = round.answers[round.index] ??= { id: q.id, shots: [] };
   if (choice !== null && (!q.options.includes(choice) || row.shots.includes(choice))) return false;
@@ -28,7 +35,7 @@ export function fire(round, choice) {
 }
 
 export function birdEscaped(round) {
-  if (round.outcome) return;
+  if (!round.started || round.outcome) return;
   round.answers[round.index] ??= { id: round.questions[round.index].id, shots: [] };
   round.outcome = 'escaped';
 }
