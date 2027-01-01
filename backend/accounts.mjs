@@ -239,6 +239,27 @@ export async function teacherAction(db, user, path, data, codeSecret) {
   const group = await db.prepare('SELECT id, name FROM classes WHERE id = ? AND owner_id = ? AND active = 1')
     .bind(typeof data.classId === 'string' ? data.classId : '', user.id).first();
   if (!group) throw new Problem(404, 'no_class');
+  if (path === '/classes/markbook') {
+    if (!Number.isInteger(data.unit) || data.unit < 1 || data.unit > 8) throw new Problem(400, 'invalid_unit');
+    // Keep pupils with no attempts in the register. Use the ID only for grouping namesakes.
+    const { results } = await db.prepare(`
+      SELECT u.id, u.first_name, u.surname, r.topic, r.activity, r.score, r.total
+      FROM classes c JOIN memberships m ON m.class_id = c.id
+      JOIN users u ON u.id = m.user_id
+      LEFT JOIN activity_results r ON r.class_id = c.id AND r.user_id = m.user_id AND r.topic GLOB ?
+      WHERE c.id = ? AND c.owner_id = ? AND c.active = 1 AND u.is_teacher = 0
+      ORDER BY u.surname COLLATE NOCASE, u.first_name COLLATE NOCASE, u.id
+    `).bind(data.unit + '.*', group.id, user.id).all();
+    const roster = new Map();
+    for (const row of results) {
+      if (!roster.has(row.id)) roster.set(row.id, { firstName: row.first_name, surname: row.surname, results: [] });
+      if (row.activity !== null) {
+        const { topic, activity, score, total } = row;
+        roster.get(row.id).results.push({ topic, activity, score, total });
+      }
+    }
+    return { students: Array.from(roster.values()) };
+  }
   if (path === '/classes/rename') {
     const name = cleanName(data.name);
     if (!name) throw new Problem(400, 'invalid_class_name');
@@ -279,4 +300,18 @@ export async function teacherAction(db, user, path, data, codeSecret) {
     'JOIN users u ON u.id = m.user_id WHERE m.class_id = ? AND u.is_teacher = 0 ORDER BY u.surname COLLATE NOCASE, u.first_name COLLATE NOCASE'
   ).bind(group.id).all();
   return { ...group, members: members.results };
+}
+
+// For server-side activity graders only. No route accepts marks from the browser.
+// Completion times are epoch milliseconds, membership times are epoch seconds.
+export async function saveActivityResult(db, userId, { topic, activity, score, total, completedAt }) {
+  return db.prepare(`
+    INSERT INTO activity_results (user_id, class_id, topic, activity, score, total, completed_at)
+    SELECT m.user_id, m.class_id, ?, ?, ?, ?, ?
+    FROM memberships m JOIN classes c ON m.class_id = c.id JOIN users u ON u.id = m.user_id
+    WHERE m.user_id = ? AND c.active = 1 AND u.is_teacher = 0 AND m.joined_at * 1000 <= ?
+    ON CONFLICT (class_id, user_id, topic, activity) DO UPDATE SET
+      score = excluded.score, total = excluded.total, completed_at = excluded.completed_at
+    WHERE excluded.completed_at > activity_results.completed_at
+  `).bind(topic, activity, score, total, completedAt, userId, completedAt).run();
 }

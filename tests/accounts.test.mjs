@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { saveActivityResult } from '../backend/accounts.mjs';
 import worker from '../backend/worker.mjs';
 import { loginKey, newPassword, signInKeys } from '../assets/account-api.mjs';
 
@@ -18,6 +19,7 @@ function fixture(t) {
   sql.exec(migration);
   sql.exec(readFileSync(new URL('../backend/migrations/0002_class_cards.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../backend/migrations/0003_student_editor.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../backend/migrations/0004_markbook.sql', import.meta.url), 'utf8'));
   function prepare(text, args = []) {
     const stmt = sql.prepare(text);
     return {
@@ -443,4 +445,72 @@ test('expired sessions, inactive classes, unknown origins and malformed requests
   assert.equal((await call('/register', post)).status, 429);
   env.ACCOUNT_PEPPER = undefined;
   assert.equal((await call('/health')).status, 503);
+});
+
+test('only an active class owner can read a unit and only names and completed results leave the Worker', async t => {
+  const { call, teacher, sql, env } = fixture(t);
+  const owner = await teacher();
+  const other = await teacher('second@example.test');
+  const group = (await call('/classes', { name: 'Computing' }, owner)).body;
+  const query = { classId: group.id, unit: 1 };
+  const read = (cookie, data = query) => call('/classes/markbook', data, cookie);
+  assert.equal((await read()).status, 401);
+  assert.equal((await read(other)).status, 404);
+  assert.deepEqual((await read(owner)).body, { students: [] });
+  for (const unit of [0,9,1.1,'1','*',null]) {
+    assert.equal((await read(owner, { ...query, unit })).status, 400);
+  }
+  const pupil = await call('/register', { ...post, code: group.code });
+  assert.equal((await read(pupil.cookie)).status, 403);
+  await call('/register', { ...post, email: 'namesake@example.test', code: group.code });
+  await call('/register', { ...post, email: 'outside@example.test' });
+  const first = await read(owner);
+  const empty = { firstName: post.firstName, surname: post.surname, results: [] };
+  assert.deepEqual(first.body.students, [empty, empty]);
+  assert.match(first.headers.get('Cache-Control'), /no-store/);
+  const entry = { topic: '1.16', activity: 'slides', score: 0, total: 4 };
+  const save = mark => saveActivityResult(env.DB, pupil.body.account.reference, { ...mark, completedAt: Date.now() });
+  await save(entry);
+  await save({ ...entry, topic: '2.1', score: 1 });
+  const data = (await read(owner)).body.students;
+  assert.equal(data.length, 2);
+  assert.deepEqual(data.flatMap(row => row.results), [entry]);
+  assert.deepEqual(data.find(row => row.results.length), { ...empty, results: [entry] });
+  const unit2 = await read(owner, { ...query, unit: 2 });
+  assert.deepEqual(unit2.body.students.flatMap(s => s.results), [{ ...entry, topic: '2.1', score: 1 }]);
+  sql.prepare('UPDATE classes SET active=0 WHERE id=?').run(group.id);
+  assert.equal((await read(owner)).status, 404);
+});
+
+test('results follow current memberships, keep the latest completion and cascade with the membership', async t => {
+  const { call, teacher, sql, env } = fixture(t);
+  const owner = await teacher();
+  const first = (await call('/classes', {name:'First'}, owner)).body;
+  const next = (await call('/classes', {name:'Second'}, owner)).body;
+  const pupil = await call('/register', { ...post, code: first.code });
+  const id = pupil.body.account.reference;
+  const timestamp = Date.now();
+  const submit = (updates = {}) => saveActivityResult(env.DB, id, {
+    topic: '1.1', activity: 'quiz', score: 5, total: 6, completedAt: timestamp, ...updates
+  });
+  const scores = async classId => (await call('/classes/markbook', { classId, unit: 1 }, owner)).body.students[0].results;
+  await submit({completedAt: timestamp - 30000});
+  assert.deepEqual(await scores(first.id), []);
+  await submit();
+  await call('/classes/join', { code: next.code }, pupil.cookie);
+  assert.deepEqual(await scores(next.id), []);
+  await submit({score: 0, completedAt: timestamp + 5000});
+  await submit({score: 6, completedAt: timestamp + 1000});
+  assert.equal((await scores(first.id))[0].score, 0);
+  assert.equal((await scores(next.id))[0].score, 0);
+  for (const activity of ['slides','test','crossword','mix-match','shoot']) await submit({ activity, completedAt: timestamp + 6000 });
+  assert.equal((await scores(first.id)).length, 6);
+  for (const invalid of [{score: 7},{score:-1},{total:0},{activity:'overall'},{topic:'1.0'}]) {
+    await assert.rejects(submit({completedAt:timestamp + 7000, ...invalid}), /constraint/i);
+  }
+  sql.prepare('DELETE FROM memberships WHERE class_id=? AND user_id=?').run(first.id, id);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM activity_results WHERE class_id=?').get(first.id).n, 0);
+  assert.equal((await scores(next.id)).length, 6);
+  await call('/classes/delete', { classId: next.id, confirmName: next.name }, owner);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM activity_results').get().n, 0);
 });

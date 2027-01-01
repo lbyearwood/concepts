@@ -87,6 +87,28 @@ An older class with only a hash keeps working. Only save an existing code
 after verifying its exact hash, active class and owner. Never silently replace
 a class code while migrating or reading cards.
 
+## Teacher markbook
+
+Open Markbook from the teacher dashboard. The sheet starts with one column
+per topic in a GCSE unit. Choose a heading for all six scores, or choose
+an activity to compare it across topics. Use the arrow keys to change the
+selected cell and Enter to inspect a topic.
+
+The teacher-only POST `/classes/markbook` reads one owned, active class and
+one unit (1–8). It returns each member's name and latest completed scores
+only. An unattempted activity is a dash. Zero is a real score. A topic is
+the arithmetic mean of each completed activity's score divided by its own
+maximum. Class averages give each scored student equal weight. Only
+displayed percentages are rounded, including for the red (0–50), amber
+(51–79) and green (80–100) bands.
+
+There is no public score submission endpoint. Future trusted activity
+graders call `saveActivityResult` with the verified student ID, catalogue
+topic number as text, activity key, integer points and maximum, and the
+completion time in epoch milliseconds. A result belongs to memberships in
+effect when it was completed. Leaving or deleting the class removes its
+copy. Opening a lesson alone earns no mark. No marks are seeded.
+
 ## Service maintenance
 
 Use Node 24 for `node --test tests/accounts.test.mjs`. Run both site builder
@@ -109,7 +131,7 @@ key unchanged across releases. Replacing it requires re-encrypting all saved
 codes. Never store secrets in a public or synced folder. Keep workers.dev
 and preview URLs disabled. No changes to the main or www records are needed.
 
-Apply migration 0003 before deploying the Worker. Verify `GET /health`, the
+Apply migrations through 0004 before deploying the Worker. Verify `GET /health`, the
 unauthenticated session and rejection of unauthenticated changes, including
 `/students/save` and `/students/delete`, over HTTPS. Publish the matching client by the
 repository's normal main-branch Pages workflow. Check the served revision,

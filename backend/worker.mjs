@@ -5,7 +5,7 @@ const methods = new Map([
   ['/health', 'GET'], ['/session', 'GET'], ['/login', 'POST'], ['/register', 'POST'],
   ['/logout', 'POST'], ['/classes/join', 'POST'], ['/classes', 'POST'],
   ['/classes/cards', 'POST'], ['/classes/code', 'POST'], ['/classes/add', 'POST'], ['/classes/members', 'POST'],
-  ['/classes/rename', 'POST'], ['/classes/delete', 'POST'],
+  ['/classes/markbook', 'POST'], ['/classes/rename', 'POST'], ['/classes/delete', 'POST'],
   ['/login/salt', 'POST'], ['/students/save', 'POST'], ['/students/delete', 'POST']
 ]);
 
@@ -40,7 +40,8 @@ async function handle(request, env, path) {
     if (!/^[a-f0-9]{64}$/.test(env.CLASS_CODE_KEY || '')) throw new Problem(503, 'unavailable');
     await env.DB.prepare('SELECT u.id, c.code_box, u.login_salt, u.student_version FROM users u ' +
       'LEFT JOIN student_managers a ON a.user_id = u.id JOIN sessions s ON s.user_id = u.id ' +
-      'JOIN memberships m ON m.user_id = u.id JOIN classes c ON c.id = m.class_id LIMIT 0').all();
+      'JOIN memberships m ON m.user_id = u.id JOIN classes c ON c.id = m.class_id ' +
+      'LEFT JOIN activity_results r ON r.class_id = c.id AND r.user_id = m.user_id LIMIT 0').all();
     return { body: { ready: true } };
   }
   if (path === '/session') {
