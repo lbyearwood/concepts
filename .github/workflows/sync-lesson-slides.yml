@@ -59,7 +59,7 @@ jobs:
           node --test tests/tutorial-dismissal.test.cjs
           node --test tests/tutorial-copy-guard.test.cjs
           node --test tests/site-navigation.test.cjs
-          node --test tests/accounts.test.mjs tests/markbook.test.mjs tests/routes.test.mjs tests/shoot-round.test.mjs tests/match-round.test.mjs tests/game-celebration.test.mjs
+          node --test tests/accounts.test.mjs tests/markbook.test.mjs tests/routes.test.mjs tests/shoot-round.test.mjs tests/match-round.test.mjs tests/crossword-round.test.mjs tests/game-celebration.test.mjs
           node --test tests/tutorial-session.test.cjs
           node --test tests/tutorial-presentation.test.cjs
           node --test tests/practice-walkthrough.test.cjs

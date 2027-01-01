@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="GCSE Computer Science topic 1.1: variables, constants, data types and casting.">
-  <script src="../../assets/routes.js?v=3"></script>
+  <script src="../../assets/routes.js?v=4"></script>
   <title>1.1 Variables, constants, data types and casting | CSRevision</title>
   <link rel="stylesheet" href="../../assets/sidebar.css?v=responsive-2">
   <link rel="stylesheet" href="../../assets/colour-block.css?v=2">
@@ -22,6 +22,8 @@
   <link rel="stylesheet" href="../../assets/match-game.css?v=1">
   <script type="module" src="../../assets/match-game.mjs?v=2"></script>
   <link rel="stylesheet" href="../../assets/game-celebration.css?v=1">
+  <link rel="stylesheet" href="../../assets/crossword-game.css?v=1">
+  <script type="module" src="../../assets/crossword-game.mjs?v=1"></script>
 </head>
 <body class="has-sidebar theme-colour-block concept-demo course-topic-page">
   <a class="skip-link" href="#main-content">Skip to content</a>
@@ -197,8 +199,8 @@
           <span class="activity-card-title">Test</span>
           <span class="activity-card-description">Check what you’ve learnt.</span>
         </button>
-        <button class="activity-card activity-blue" disabled type="button">
-          <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 4h24v24H4zM4 12h24M4 20h24M12 4v24M20 4v24"/><path d="M4 4h8v8H4zM20 12h8v8h-8zM12 20h8v8h-8z" fill="currentColor"/></svg><span class="activity-soon">Coming soon</span></span>
+        <button class="crossword-launch activity-card activity-blue" aria-label="Crossword" aria-haspopup="dialog" aria-controls="crossword-game" type="button">
+          <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 4h24v24H4zM4 12h24M4 20h24M12 4v24M20 4v24"/><path d="M4 4h8v8H4zM20 12h8v8h-8zM12 20h8v8h-8z" fill="currentColor"/></svg><span class="activity-ready" aria-hidden="true">Open <span>↗</span></span></span>
           <span class="activity-card-title">Crossword</span>
           <span class="activity-card-description">Solve clues to find the keywords.</span>
         </button>
@@ -245,5 +247,6 @@
   </dialog>
   <dialog id="shoot-game" aria-labelledby="shoot-title"></dialog>
   <dialog id="match-game" aria-labelledby="match-title"></dialog>
+  <dialog id="crossword-game" aria-labelledby="crossword-title"></dialog>
 </body>
 </html>

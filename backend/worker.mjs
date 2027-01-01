@@ -1,4 +1,5 @@
 import { catalogue } from './routes.generated.mjs';
+import { gradeCrossword, CROSSWORD_TOPIC } from '../assets/crossword-round.mjs';
 import { gradeMatch, MATCH_TOPIC } from '../assets/match-round.mjs';
 import { gradeRound, TOPIC } from '../assets/shoot-1-1.mjs';
 import { allowedRoute, historyPage, recordEvent } from './history.mjs';
@@ -10,8 +11,13 @@ const site = 'https://csrevision.org.uk';
 const revisionPages = new Set(catalogue.pages.filter(path => /^\/(courses|concepts)\//.test(path)));
 const challenges = new Map([['/login', 'login'], ['/register', 'register'], ['/password/forgot', 'recovery'],
   ['/email/request', 'verification']]);
+const games = new Map([
+  ['/activities/shoot/complete', { activity:'shoot', topic:TOPIC, grade:gradeRound }],
+  ['/activities/mix-match/complete', { activity:'mix-match', topic:MATCH_TOPIC, grade:gradeMatch }],
+  ['/activities/crossword/complete', { activity:'crossword', topic:CROSSWORD_TOPIC, grade:gradeCrossword }]
+]);
 const methods = new Map([
-  ['/activities/shoot/complete', 'POST'], ['/activities/mix-match/complete', 'POST'],
+  ...Array.from(games.keys(), path => [path, 'POST']),
   ['/history/list', 'POST'], ['/history/events', 'POST'],
   ['/health', 'GET'], ['/session', 'GET'], ['/students/results', 'GET'], ['/login', 'POST'], ['/register', 'POST'],
   ['/logout', 'POST'], ['/classes/join', 'POST'], ['/classes', 'POST'],
@@ -97,18 +103,18 @@ async function handle(request, env, path, ctx) {
   }
   const user = await currentUser(request, env.DB);
   if (!user) throw new Problem(401, 'signed_out');
-  const matching = path === '/activities/mix-match/complete';
-  if (matching || path === '/activities/shoot/complete') {
+  const game = games.get(path);
+  if (game) {
     // A tab must never submit a completed round to a different signed-in pupil.
     if (!user.visitId || data.visit !== user.visitId) throw new Problem(401, 'signed_out');
     if (user.teacher) return { body: { saved: false } };
-    const activity = matching ? 'mix-match' : 'shoot';
+    const { activity, topic, grade } = game;
     await limit(env.ACCOUNT_LIMIT, activity + ':' + user.id);
-    const result = matching ? gradeMatch(data.answers) : gradeRound(data.answers);
+    const result = grade(data.answers);
     if (!result || Object.keys(data).some(key => !['visit', 'answers'].includes(key)))
       throw new Problem(400, 'invalid_request');
     const saved = await saveActivityResult(env.DB, user.id, {
-      topic: matching ? MATCH_TOPIC : TOPIC, activity, ...result, completedAt: Date.now()
+      topic, activity, ...result, completedAt: Date.now()
     });
     return { body: { ...result, saved: (saved.meta ?? saved).changes > 0 } };
   }

@@ -1,4 +1,5 @@
 import { onSessionChange } from './account-session.mjs?v=1';
+import { protectActivity } from './activity-clipboard.mjs?v=1';
 
 const routes = window.CSRRoutes;
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -41,6 +42,7 @@ async function openPage() {
   setTimeout(() => { if (!inactive) signIn(); }, expiry - Date.now());
   document.title = page.title;
   document.body.replaceWith(page.body);
+  document.querySelectorAll('main, dialog').forEach(protectActivity);
   // Preserve the inline concept models. Embedded JSON remains inert.
   for (const original of document.body.querySelectorAll('script:not([type]):not([src])')) {
     const script = document.createElement('script');

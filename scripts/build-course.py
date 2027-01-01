@@ -197,10 +197,13 @@ def activity_menu_page(html, games=None):
         ("wordsearch", "Wordsearch", "Read the description and find the keyword.", "sky"),
     ]
     for icon, title, description, colour in activities:
-        live = icon == "slides" or (games and icon in ("match", "target"))
+        live = icon == "slides" or (games and icon in ("crossword", "match", "target"))
         attributes = (f' class="topic-point lesson-launch activity-card activity-{colour}"{source_attr}'
                       ' aria-label="Open lesson slides" aria-haspopup="dialog" aria-controls="lesson-modal"'
                       if live else f' class="activity-card activity-{colour}" disabled')
+        if games and icon == "crossword":
+            attributes = (' class="crossword-launch activity-card activity-blue" aria-label="Crossword"'
+                          ' aria-haspopup="dialog" aria-controls="crossword-game"')
         if games and icon == "match":
             attributes = (' class="match-launch activity-card activity-orange" aria-label="Mix and Match"'
                           ' aria-haspopup="dialog" aria-controls="match-game"')
@@ -229,7 +232,7 @@ def activity_menu_page(html, games=None):
     else:
         html = html.replace('  <script src="../../assets/concept-viewport.js?v=1" defer></script>\n', '', 1)
     if games:
-        html = re.sub(r'assets/routes\.js\?v=\d+', 'assets/routes.js?v=3', html)
+        html = re.sub(r'assets/routes\.js\?v=\d+', 'assets/routes.js?v=4', html)
         if 'assets/game-celebration.css' not in html:
             html = html.replace('</head>', '  <link rel="stylesheet" href="../../assets/game-celebration.css?v=1">\n</head>', 1)
         if 'assets/shoot-game.mjs' not in html:
@@ -249,6 +252,12 @@ def activity_menu_page(html, games=None):
         html = re.sub(r'(assets/match-game\.mjs)\?v=\d+', r'\1?v=2', html)
         if 'id="match-game"' not in html:
             html = html.replace('</body>', '  <dialog id="match-game" aria-labelledby="match-title"></dialog>\n</body>', 1)
+        if 'assets/crossword-game.mjs' not in html:
+            html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/crossword-game.css?v=1">
+  <script type="module" src="../../assets/crossword-game.mjs?v=1"></script>
+</head>''', 1)
+        if 'id="crossword-game"' not in html:
+            html = html.replace('</body>', '  <dialog id="crossword-game" aria-labelledby="crossword-title"></dialog>\n</body>', 1)
     stylesheet = 'topic-activities.css?v=4'
     if 'topic-activities.css' in html:
         html = re.sub(r'topic-activities\.css\?v=\d+', stylesheet, html)
@@ -419,6 +428,7 @@ def site_files():
         'lessons': sorted('/' + path for path, html in pages.items() if 'class="lesson-modal"' in html),
         'shoot': ['/' + EXISTING_TOPIC],
         'match': ['/' + EXISTING_TOPIC],
+        'crossword': ['/' + EXISTING_TOPIC],
         'keywords': sorted('/' + path for path, html in pages.items() if 'class="keywords-button"' in html),
         'units': [len(unit['topics']) for unit in units],
         'programming': '/' + PROGRAMMING_PROBLEMS,

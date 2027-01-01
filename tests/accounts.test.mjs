@@ -1234,3 +1234,31 @@ test('Mix and Match validates the same pupil, complete game and markbook indepen
   await call('/logout',{},player.cookie);
   assert.equal((await send(win)).status,401);
 });
+
+test('Crossword grades only a complete grid for the enrolled pupil and keeps the last completed mark', async t => {
+  const { call, teacher } = fixture(t);
+  const owner = await teacher();
+  const group = (await call('/classes', {name:'Crossword test'}, owner)).body;
+  const player = await call('/register', post);
+  const visit = (await call('/session',null,player.cookie)).headers.get('X-CSR-Visit');
+  const {puzzle} = await import('../assets/crossword-round.mjs');
+  const answers = {id:0,letters:puzzle(0).cells.map(c=>c.letter).join('')};
+  const send = (data, cookie=player.cookie) => call('/activities/crossword/complete',data,cookie);
+  const results = async () => (await call('/students/results',null,player.cookie)).body.results;
+  const partial = {visit,answers:{...answers,letters:answers.letters.slice(1)}};
+  assert.equal((await send({visit,answers},'')).status,401);
+  assert.equal((await send({visit,answers})).body.saved,false);
+  await call('/classes/join',{code:group.code},player.cookie);
+  assert.equal((await send({visit:'changed',answers})).status,401);
+  assert.equal((await send({visit,answers,score:8})).status,400);
+  assert.equal((await send(partial)).status,400);
+  assert.deepEqual(await results(),[]);
+  assert.deepEqual((await send({visit,answers})).body,{saved:true,score:8,total:8});
+  assert.equal((await send(partial)).status,400);
+  assert.deepEqual(await results(),[{topic:'1.1',activity:'crossword',score:8,total:8}]);
+  const later = {visit,answers:{id:0,letters:'Z'.repeat(answers.letters.length)}};
+  assert.deepEqual((await send(later)).body,{saved:true,score:0,total:8});
+  const expected = [{topic:'1.1',activity:'crossword',score:0,total:8}];
+  assert.deepEqual(await results(),expected);
+  assert.deepEqual((await call('/classes/markbook',{classId:group.id,unit:1},owner)).body.students[0].results,expected);
+});

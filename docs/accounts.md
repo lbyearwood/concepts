@@ -214,6 +214,22 @@ changed it to `/activities/mix-match/complete`. The Worker replays the round
 for the same visit and grades matched pairs out of six. Closing early discards
 the attempt. Only the result is stored, with no card history.
 
+Crossword on 1.1 chooses one of four connected grids with eight clues. The
+board and clue bank travel inside the protected lesson. Type an entire
+answer from a clue or square. Tap a crossing again to change direction.
+Only Check answers on a filled grid posts its layout ID and one letter per
+shared square to `/activities/crossword/complete`. The Worker validates the
+session visit and grid, grades complete words out of eight and stores only
+the result. A later completed score replaces the last one even if lower.
+Closing an unfinished crossword leaves the previous mark in place.
+
+In each game a perfect score triggers confetti and a short crowd cheer.
+Mute covers the audio and reduced motion suppresses the confetti.
+The revision loader blocks ordinary clipboard operations and text drops in
+native activity areas. Login and class management retain their normal controls.
+A separate Google Slides player controls its own clipboard events. These
+browser controls cannot prevent screenshots or access to delivered content.
+
 Activity graders call `saveActivityResult` with the verified student ID, catalogue
 topic number as text, activity key, integer points and maximum, and the
 completion time in epoch milliseconds. A result belongs to memberships in
