@@ -3,4 +3,5 @@ __pycache__/
 .dev.vars*
 .env*
 .wrangler/
+backend/.revision/
 node_modules/

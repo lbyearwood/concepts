@@ -9,10 +9,6 @@
     <pattern id="grass" width="62" height="33" patternUnits="userSpaceOnUse">
       <path d="m10 16 3-7 4 6 8-3-6 8M46 28l3-5 3 6" fill="#2e985f" opacity=".52"/>
     </pattern>
-    <g id="cloud">
-      <path fill="#d3f6ff" d="M7 68C-7 44 21 29 41 36 42 2 96-15 116 23 135 8 162 21 164 42 194 39 200 70 181 74H10Z"/>
-      <path fill="white" d="M7 62C-7 44 21 29 41 36 42 2 96-15 116 23 135 8 162 21 164 42 184 37 199 56 182 62Z"/>
-    </g>
     <g id="pine" stroke="#176356" stroke-linejoin="round" stroke-width="4">
       <path fill="#784843" d="M-5 0v-44H5V0Z"/>
       <path fill="#007e67" d="M0-120-27-72h10l-19 33h17l-19 26H38L19-39h17L17-72h10Z"/>
@@ -25,11 +21,6 @@
   <g fill="#fff" opacity=".65">
     <path d="M1050 114h196l-8 4h-198zM221 283h151l-12 5H204zM50 81h80l-6 4H43zM754 351h87l-7 4h-88z"/>
   </g>
-  <use href="#cloud" transform="translate(-52 94) scale(1.4)"/>
-  <use href="#cloud" transform="translate(452 54) scale(.64)"/>
-  <use href="#cloud" transform="translate(898 255) scale(.87)"/>
-  <use href="#cloud" transform="translate(1260 146) scale(1.3)"/>
-  <use href="#cloud" transform="translate(216 369) scale(.62)"/>
   <use href="#spark" x="192" y="62"/><use href="#spark" x="782" y="123"/>
   <use href="#spark" x="1125" y="216"/><use href="#spark" x="417" y="327"/>
   <use href="#spark" x="85" y="330"/><use href="#spark" x="1347" y="360"/>

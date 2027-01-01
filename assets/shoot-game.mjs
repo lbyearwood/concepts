@@ -1,6 +1,6 @@
 import { api } from './account-api.mjs?v=5';
 import { onSessionChange } from './account-session.mjs?v=1';
-import { newRound, startRound, fire, birdEscaped, complete, advanceFeedback, flightAt, flightPlan } from './shoot-round.mjs?v=3';
+import { newRound, startRound, fire, birdEscaped, complete, advanceFeedback, countdownNumber, flightAt, flightPlan, BIRD_KEYS } from './shoot-round.mjs?v=4';
 import { LENGTH, SPARES } from './shoot-1-1.mjs';
 import { bird, icon } from './shoot-art.mjs';
 
@@ -31,12 +31,14 @@ game.innerHTML = `
     <h3 id="hunt-prompt" tabindex="-1"></h3>
   </section>
   <div class="hunt-sky" role="group" aria-label="Flying answers">
+    <div class="hunt-clouds" aria-hidden="true"></div>
     <div class="hunt-sun" aria-hidden="true"></div>
     <div class="hunt-flock"></div>
+    <span class="hunt-countdown" role="timer" hidden></span>
     <section class="hunt-intro" aria-labelledby="hunt-how">
       <h3 id="hunt-how">How to play</h3>
       <ul id="hunt-rules">
-        <li>${icon('sight')}<span>Click or tap the correct bird, or press its number <strong>(1–5)</strong>.</span></li>
+        <li>${icon('sight')}<span>Click or tap the correct bird, or press its letter <strong>(A–E)</strong>.</span></li>
         <li>${icon('again')}<span>Wait for the right bird. It can fly past up to <strong>3 times</strong>.</span></li>
         <li>${icon('star')}<span><strong>One shot</strong> per question, plus <strong>2 spares</strong> for the whole round.</span></li>
       </ul>
@@ -47,7 +49,6 @@ game.innerHTML = `
   <div class="hunt-footer">
     <div class="hunt-info" role="status" aria-atomic="true"></div>
     <button type="button" class="hunt-retry" hidden>Retry save</button>
-    <span class="hunt-countdown" role="timer" hidden></span>
     <button type="button" class="hunt-replay" hidden>Play again${icon('again')}</button>
   </div>`;
 const sky = find('.hunt-sky'), flock = find('.hunt-flock'), info = find('.hunt-info');
@@ -122,6 +123,7 @@ function position() {
       item.active = false;
       if (flight.gone && item.choice === question().answer && !round.outcome) {
         birdEscaped(round);
+        sound.cue('escape');
         reveal();
         return;
       }
@@ -139,7 +141,7 @@ function position() {
   }
 }
 function animate(now = performance.now()) {
-  if (!round.started || paused || document.hidden || !game.open || complete(round)) return;
+  if (!game.open || !round?.started || paused || document.hidden || complete(round)) return;
   const delta = previous === null ? 0 : Math.max(0, now - previous);
   previous = now;
   if (round.outcome) {
@@ -153,13 +155,14 @@ function animate(now = performance.now()) {
 }
 function question() { return round.questions[round.index]; }
 function makeTarget(choice, i) {
+  const key = BIRD_KEYS[i];
   const region = make('div', 'hunt-lane', '');
   const el = make('button', 'hunt-target bird-' + i, '');
   el.type = 'button';
-  el.innerHTML = `<span class="hunt-carrier">${bird}<span class="hunt-banner"><kbd>${i + 1}</kbd><span></span></span></span>`;
+  el.innerHTML = `<span class="hunt-carrier">${bird}<span class="hunt-banner"><kbd>${key}</kbd><span></span></span></span>`;
   el.querySelector('.hunt-banner span').textContent = choice;
-  el.setAttribute('aria-label', (i + 1) + '. ' + choice);
-  el.setAttribute('aria-keyshortcuts', String(i + 1));
+  el.setAttribute('aria-label', key + '. ' + choice);
+  el.setAttribute('aria-keyshortcuts', key);
   const target = { region, el, choice, plan: flightPlan(i, round.index), hit: false };
   el.addEventListener('click', event => {
     event.stopPropagation();
@@ -204,8 +207,12 @@ function releaseBirds() {
   title.focus({ preventScroll: true });
 }
 function showCountdown() {
-  const label = 'Next in ' + Math.ceil(round.feedbackLeft / 1000) + 's';
-  if (countdown.textContent !== label) countdown.textContent = label;
+  const number = countdownNumber(round);
+  if (!number || (!countdown.hidden && countdown.textContent === String(number))) return;
+  countdown.textContent = String(number);
+  countdown.setAttribute('aria-label', 'Next question in ' + number + (number === 1 ? ' second' : ' seconds'));
+  countdown.hidden = false;
+  sound.cue('tick');
 }
 function reveal() {
   // Keep the same animation clock for flights and feedback. Pause and Close stop both.
@@ -232,9 +239,6 @@ function reveal() {
     replay.hidden = false;
     replay.focus({ preventScroll: true });
     void save(round);
-  } else {
-    showCountdown();
-    countdown.hidden = false;
   }
 }
 
@@ -258,18 +262,16 @@ function shoot(target) {
 }
 
 async function save(attempt) {
-  if (saving) return;
+  // Retry uses this same gate. A last question with a retry left is still in play.
+  if (!game.open || !attempt || attempt !== round || !complete(attempt) || saving) return;
   const status = make('span', 'hunt-save', 'Checking score…');
   info.querySelector('.hunt-save')?.remove();
   info.append(status);
   retry.hidden = true;
   saving = true;
   try {
-    const visit = await account;
-    if (!visit) {
-      status.textContent = 'Practice round';
-      return;
-    }
+    const visit = account;
+    if (!visit || visit !== routes.visit()) throw new Error('signed_out');
     const result = await api('/activities/shoot/complete', { visit, answers: attempt.answers });
     status.textContent = result.saved ? 'Saved to My results' : 'Practice round';
   } catch {
@@ -286,10 +288,8 @@ function prepareRound() {
   game.classList.remove('finished');
   saving = false;
   round = newRound();
-  // Bind the round to the current visit. No account or class ID is sent.
-  account = routes.visit() === undefined
-    ? api('/session').then(() => routes.visit()).catch(() => null)
-    : Promise.resolve(routes.visit());
+  // The authenticated page establishes its visit before the game loads.
+  account = routes.visit();
   progress.replaceChildren(...round.questions.map(() => make('i','','')));
   showSound();
   present();
@@ -301,8 +301,12 @@ function open() {
 function end() {
   stop();
   sound.stop();
-  targets = null;
+  round = account = targets = null;
   flock.replaceChildren();
+  progress.replaceChildren();
+  info.replaceChildren();
+  countdown.hidden = footer.hidden = retry.hidden = replay.hidden = true;
+  sky.querySelectorAll('.hunt-mark').forEach(mark => mark.remove());
 }
 const openGame = routes.dialog(game, 'shoot-the-answer', open);
 launch.addEventListener('click', openGame);
@@ -329,18 +333,26 @@ sky.addEventListener('click', event => {
   shoot(null);
 });
 game.addEventListener('keydown', event => {
-  if (!round.started || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
-  if (/^[1-5]$/.test(event.key)) {
+  if (!round?.started || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+  const index = BIRD_KEYS.indexOf(event.key.toUpperCase());
+  if (index !== -1) {
     event.preventDefault();
-    shoot(targets[Number(event.key) - 1]);
+    shoot(targets[index]);
   } else if (event.key.toLowerCase() === 'p') togglePause();
 });
 new ResizeObserver(measure).observe(sky);
 onSessionChange(() => { if (game.open) game.close(); });
 document.addEventListener('visibilitychange', () => {
-  if (!game.open || !round.started || !document.hidden) return;
+  if (!game.open || !round?.started || !document.hidden) return;
   sound.stop();
   if (!complete(round)) setPaused(true);
 });
-window.addEventListener('pagehide', () => { stop(); sound.dispose(); });
-window.addEventListener('pageshow', e => { if (e.persisted && game.open && !complete(round)) setPaused(true); });
+// A tab switch pauses play. Leaving the page discards an unfinished round
+// even when the browser later restores the document from its back/forward cache.
+window.addEventListener('pagehide', () => {
+  if (round && !complete(round)) end();
+  sound.dispose();
+});
+window.addEventListener('pageshow', event => {
+  if (event.persisted && game.open && !round) prepareRound();
+});

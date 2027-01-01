@@ -82,7 +82,8 @@ function fixture(t, beforeVerification) {
     const response = await worker.fetch(request, env, ctx);
     const setCookie = response.headers.get('set-cookie');
     return { status: response.status, headers: response.headers, cookie: setCookie?.split(';')[0],
-      body: response.status === 204 ? null : await response.json() };
+      body: response.status === 204 ? null :
+        response.headers.get('Content-Type').startsWith('text/plain') ? await response.text() : await response.json() };
   }
   async function teacher(email = 'teacher@example.test') {
     const user = await call('/register', { ...post, email });
@@ -1126,6 +1127,44 @@ test('verification pages strip tokens before routing and wait for explicit confi
   assert.doesNotMatch(script, /sessionStorage|localStorage|console\./);
 });
 
+test('revision content requires a live student or teacher session on an allowed route', async t => {
+  const { env, call, teacher, sql } = fixture(t);
+  const { catalogue } = await import('../backend/routes.generated.mjs');
+  const paths = catalogue.pages.filter(p => /^\/(courses|concepts)\//.test(p));
+  let reads = 0;
+  env.REVISION = { fetch(url) {
+    reads++;
+    assert.ok(paths.includes(new URL(url).pathname));
+    return new Response('Private lesson');
+  } };
+  const target = '/revision' + catalogue.shoot[0];
+  assert.equal((await call(target)).status, 401);
+  assert.equal((await call(target, null, '__Host-csr=invalid')).status, 401);
+  assert.equal((await call(target, {}, '')).status, 405);
+  assert.equal((await call('/revision/login.html')).status, 404);
+  assert.equal((await call(catalogue.shoot[0])).status, 404);
+  assert.equal((await call(target + '?unexpected=1')).status, 404);
+  assert.equal(reads, 0);
+  const owner = await teacher();
+  const learner = await call('/register', post);
+  const student = learner.cookie;
+  for (const path of paths) {
+    const r = await call('/revision' + path, null, student);
+    assert.equal(r.status, 200);
+    assert.equal(r.body, 'Private lesson');
+    assert.match(r.headers.get('Cache-Control'), /no-store/);
+    assert.ok(Number(r.headers.get('X-CSR-Access-Seconds')) > 0);
+    assert.ok(r.headers.get('X-CSR-Visit'));
+  }
+  assert.equal((await call(target, null, owner)).status, 200);
+  assert.equal((await call(target, null, owner, { headers:{Origin:'https://elsewhere.example'} })).status, 403);
+  ageStudent(sql, learner.body.account.reference, 30 * 86400);
+  assert.equal((await call(target, null, student)).status, 401);
+  await call('/logout', {}, owner);
+  assert.equal((await call(target, null, owner)).status, 401);
+  assert.equal(reads, paths.length + 1);
+});
+
 test('Shoot the answer marks only a full 1.1 round for the same enrolled student and visit', async t => {
   const { call, teacher } = fixture(t);
   const owner = await teacher();
@@ -1150,6 +1189,9 @@ test('Shoot the answer marks only a full 1.1 round for the same enrolled student
   assert.deepEqual(await results(), expected);
   const book = await call('/classes/markbook', { classId:group.id, unit:1 }, owner);
   assert.deepEqual(book.body.students[0].results, expected);
+  // Abandoning a later round must never clear the earlier completed mark.
+  assert.equal((await submit({ visit, answers:answers.slice(0,9) })).status, 400);
+  assert.deepEqual(await results(), expected);
   const noHits = answers.map(r => ({ ...r, shots:[] }));
   assert.equal((await submit({ visit, answers:noHits })).status, 200);
   assert.equal((await results())[0].score, 0);

@@ -49,6 +49,36 @@ test('chosen answer MP3s and the retained inactive typing recording preserve the
   }
 });
 
+test('escape whistle and three countdown beeps use the same output and mute without extra downloads', async () => {
+  const h = harness();
+  h.sound.cue('tick');
+  assert.equal(h.sources.length, 0);
+  await h.sound.unlock();
+  await h.sound.answer(false);
+  h.sound.cue('escape');
+  assert.equal(h.sources[0].stopped, true);
+  const whistle = h.sources[1].buffer.getChannelData(0);
+  for (let i = 0; i < 3; i++) h.sound.cue('tick');
+  const beep = h.sources[2].buffer.getChannelData(0);
+  assert.equal(h.sources.length, 5);
+  assert.equal(h.loads.length, 2);
+  assert.equal(whistle.length, 0.48 * h.context.sampleRate);
+  assert.equal(beep.length, 0.105 * h.context.sampleRate);
+  assert.ok(whistle.some(v => Math.abs(v) > 0.1));
+  assert.ok(beep.some(v => Math.abs(v) > 0.1));
+  for (const source of h.sources.slice(2)) assert.equal(source.buffer, h.sources[2].buffer);
+  h.sound.setEnabled(false);
+  assert.ok(h.sources.every(s => s.stopped));
+  h.sound.cue('escape');
+  h.sound.cue('tick');
+  h.sound.setEnabled(true);
+  await settle();
+  assert.equal(h.sources.length, 5);
+  h.hide();
+  h.sound.cue('tick');
+  assert.equal(h.sources.length, 5);
+});
+
 test('the opening gesture prepares both answer buffers once without playing or loading the typing MP3', async () => {
   const h = harness(); h.sound.tap('a'); assert.equal(h.creates, 0);
   await h.sound.unlock(); await settle();

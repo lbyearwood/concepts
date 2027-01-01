@@ -1,8 +1,32 @@
 # CSRevision accounts and classes
 
-The public login page uses a Cloudflare Worker at `https://api.csrevision.org.uk`.
-The Worker owns the D1 database and issues sessions. The Pages job packages only
-the public pages, resources and data. It does not deploy or configure the Worker.
+Home, sign-in, registration, verification and password recovery stay public.
+Courses, models, activities and tutorials require a current CSRevision session.
+Opening a protected link sends a signed-out visitor to sign-in and returns
+them to the requested page or activity afterwards.
+
+## Serving revision pages
+
+The Cloudflare Worker at `https://api.csrevision.org.uk` owns D1 and issues
+sessions. Its build runs `node ../scripts/package-revision.mjs worker` from
+`backend/`. This prepares the current revision pages in `.revision/` and
+includes the 1.1 question bank only on its lesson. Keep `run_worker_first`
+enabled. Only `GET /revision/<catalogued path>` with the expected origin and
+a valid session gets a page. The Worker rejects expired or frozen accounts.
+Responses have private, no-store caching. Signing out clears revision in open tabs.
+
+GitHub Pages publishes entry pages at the original addresses. These contain
+loading code and styles. The public build excludes lesson bodies, exercise data,
+archived slides and narration. Results use a course index stripped of deck URLs.
+Source files in the GitHub repository remain public. School Slides sharing
+settings remain independent.
+
+When changing a lesson body, concept, programme of questions or game bank,
+deploy the matching Worker from the tested checkout before pushing to main.
+The Pages job cannot deploy the Worker. Test the packaged entry pages against
+the local Worker with a fictional class. Check direct entry, sign-out in another
+tab, Back and the original deep link. Check the deployed site revision and
+anonymous rejection on both the site and Worker after release.
 
 ## Accounts
 
@@ -164,17 +188,20 @@ sets. The first question and the instructions stay visible until the learner
 presses Start. The same question then opens for play without a timed delay.
 A correct bird earns one point. Each question has one shot and the whole
 round shares two additional shots. A missed question earns zero. Students can
-pause, use number keys or wait for up to three passes. Resolved questions
-advance automatically after four seconds of feedback. Pausing also pauses
-that countdown. The last result stays visible until replay or close.
+pause, use the letter keys A–E or wait for up to three passes. A falling
+whistle marks the correct bird’s final escape. Feedback stays visible for
+four seconds, with a beep for each of 3, 2 and 1 before the next question.
+Mute silences all cues. Pause freezes the flights, clouds and countdown.
+The last result stays visible until replay or close.
 Wordsearch is a placeholder and has no score.
 
+Closing early discards the round and leaves the last saved mark untouched.
 Only a finished round posts its question IDs and shot choices to
 `/activities/shoot/complete`. The Worker checks the session visit, question set,
 unique IDs, shots and spare allowance and calculates the mark out of ten.
 A pupil cannot supply a score, pupil ID, topic or class. The question bank
 is visible for practice. This is a low-stakes revision activity. It does not
-proctor the timing of a round. Guests, teachers and pupils without a class
+proctor the timing of a round. Teachers and signed-in pupils without a class
 can practise without a saved mark.
 
 Activity graders call `saveActivityResult` with the verified student ID, catalogue

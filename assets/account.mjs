@@ -6,6 +6,10 @@ import { accountMenu } from './account-menu.mjs?v=5';
 import { teacherDashboard } from './teacher.mjs?v=4';
 
 const routes = window.CSRRoutes;
+// Only return to a local revision path. Never use a complete external URL.
+const requested = new URLSearchParams(location.search).get('next') || '';
+const returnTo = /^\/(?:courses|concepts)\/[a-z0-9/-]+\.html(?:\?[a-z0-9=&-]+)?(?:#[a-z0-9-]+)?$/.test(requested)
+  ? requested : null;
 const protectedPage = () => /\/(account|dashboard|classes|students)\.html$/.test(location.pathname);
 const get = id => document.getElementById(id);
 const form = get('login-form');
@@ -201,7 +205,7 @@ function showForm(create) {
   else password.removeAttribute('aria-describedby');
   password.value = '';
   hidePassword();
-  onward.textContent = 'Continue without signing in';
+  onward.hidden = true;
   get('student-classes').replaceChildren();
   get('join-form').reset();
 }
@@ -270,6 +274,7 @@ async function showAccount(user) {
   heading.textContent = user.firstName + ' ' + user.surname;
   document.title = 'My account | CSRevision';
   onward.textContent = 'Start revising';
+  onward.hidden = false;
   get('student-panel').hidden = false;
   get('student-classes').replaceChildren(...user.classes.map(group => {
     const li = document.createElement('li');
@@ -323,6 +328,7 @@ onSubmit('login-form', async () => {
   const session = await api('/session');
   if (!session.account || session.account.email !== email) throw new Error('blocked_cookie');
   sessionChanged();
+  if (returnTo && !result.failedCode) return location.replace(returnTo);
   await showAccount(session.account);
   (session.account.teacher ? get('admin-title') : heading).focus();
   if (result.failedCode) {
@@ -354,9 +360,11 @@ async function restore() {
   showForm(create);
   if (protectedPage()) get('auth-panel').hidden = true;
   const result = await api('/session');
+  if (result.account && returnTo) return location.replace(returnTo);
   if (result.account) await showAccount(result.account);
   else {
-    routes.write(create ? 'register.html' : 'login.html', true);
+    const screen = create ? 'register.html' : 'login.html';
+    routes.write(screen + (returnTo ? '?next=' + encodeURIComponent(returnTo) : ''), true);
     get('auth-panel').hidden = false;
   }
 }

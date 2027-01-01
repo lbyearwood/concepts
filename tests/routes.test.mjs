@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { catalogue } from '../backend/routes.generated.mjs';
+import { shell, lesson } from '../scripts/package-revision.mjs';
 import { allowedRoute } from '../backend/history.mjs';
 import routes from '../assets/routes.js';
 
@@ -10,6 +11,23 @@ const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8'
 const origin = 'https://csrevision.org.uk';
 const group = '12345678-1234-1234-1234-123456789abc';
 const pupil = 'abcdabcd-1234-1234-1234-123456789abc';
+
+test('public shells hold no lesson body or answer bank and keep the correct script order', () => {
+  const pages = catalogue.pages.filter(p => /^\/(courses|concepts)\//.test(p));
+  assert.equal(pages.length, 65);
+  for (const path of pages) {
+    const source = read(path.slice(1));
+    const entry = shell(source), revision = lesson(path, source);
+    assert.doesNotMatch(entry, /data-lesson-src|docs\.google|id="problem-data"|tutorial-guide-data|<aside|<dialog|shoot-bank|<iframe/);
+    assert.match(entry, /assets\/revision\.mjs/);
+    const scripts = [...source.matchAll(/<script [^>]*src="([^"]+)"/g)].map(m => m[1].split('?')[0]).slice(1);
+    assert.deepEqual([...entry.matchAll(/<link data-start .+?href="([^"]+)"/g)].map(m => m[1].split('?')[0]), scripts);
+    assert.match(revision, /class="revision-account"/);
+    if (catalogue.shoot.includes(path)) assert.match(revision, /id="shoot-bank"/);
+    else assert.equal(revision, source);
+  }
+  assert.equal(JSON.parse(read('backend/wrangler.jsonc')).assets.run_worker_first, true);
+});
 
 test('every published screen and catalogue dialog loads the router and has an allowed address', () => {
   const workflow = read('.github/workflows/sync-lesson-slides.yml');
@@ -20,7 +38,10 @@ test('every published screen and catalogue dialog loads the router and has an al
   for (const path of catalogue.pages) {
     const html = read(path.slice(1));
     assert.equal(html.split('assets/routes.js').length, 2, path);
-    assert.ok(workflow.includes(' ' + path.split('/')[1] + ' '), path);
+    if (/^\/(courses|concepts)\//.test(path)) {
+      assert.match(workflow, /node scripts\/package-revision\.mjs public/);
+      assert.doesNotMatch(workflow, /cp -R .*\b(?:courses|concepts|data|assets)\b/);
+    } else assert.ok(workflow.includes(' ' + path.split('/')[1] + ' '), path);
     check(path);
   }
   for (const path of catalogue.lessons) check(path + '#slides');

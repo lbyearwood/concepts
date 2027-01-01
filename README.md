@@ -1,8 +1,10 @@
 # CSRevision
 
-GitHub Pages hosts the public revision resources at [csrevision.org.uk](https://csrevision.org.uk/)
-from `main`. Cloudflare manages DNS and runs the separate [accounts and classes API](docs/accounts.md).
-Students can still use the revision resources without an account.
+[CSRevision](https://csrevision.org.uk/) uses GitHub Pages for Home, account
+forms and the entry pages for courses and concepts. Revision requires sign-in.
+The [Cloudflare Worker](docs/accounts.md) checks the session before it serves
+lesson content, games or programming problems. Deploy the Worker when lesson
+content changes, then publish the site through the main-branch Pages workflow.
 
 ## Custom domain
 
@@ -82,7 +84,7 @@ it hides those controls. Every problem starts in this question-first state,
 including when reopened. Tutorials are native site content, without document
 embeds or private editor links.
 
-Public tutorial content is maintained in `data/programming-problems.json`.
+Tutorial content is maintained in `data/programming-problems.json`.
 Run `python scripts/build-problems.py` to rebuild the page from that catalogue
 and `scripts/templates/programming-problems.html`, then run
 `python scripts/build-course.py` to reconcile shared navigation.

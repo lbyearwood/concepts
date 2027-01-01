@@ -1,6 +1,7 @@
 import { drawRound, SPARES, PASSES } from './shoot-1-1.mjs';
 
 export const FEEDBACK_MS = 4000;
+export const BIRD_KEYS = ['A', 'B', 'C', 'D', 'E'];
 
 export function newRound(random = Math.random) {
   return { questions: drawRound(random), started: false, index: 0, score: 0, spares: SPARES, answers: [], outcome: null, feedbackLeft: FEEDBACK_MS };
@@ -41,7 +42,15 @@ export function birdEscaped(round) {
 }
 
 export function complete(round) {
-  return !!round.outcome && round.index === round.questions.length - 1;
+  return round.started && !!round.outcome && round.index === round.questions.length - 1 &&
+    round.answers.length === round.questions.length;
+}
+
+// Leave the first second clear for the result, then count down over the
+// remaining feedback time. Use the same pausable clock as the next flight.
+export function countdownNumber(round) {
+  if (!round.outcome || complete(round) || round.feedbackLeft > 3000) return 0;
+  return Math.ceil(round.feedbackLeft / 1000);
 }
 
 // Only time spent viewing a resolved question counts. The final result stays put.

@@ -10,18 +10,28 @@ const menu = pageAccount(anchor, () => {
   else anchor.focus();
 });
 
+function update(user) {
+  if (!user && inRevision) {
+    document.body.replaceChildren();
+    location.replace(anchor.href);
+    return;
+  }
+  menu.update(user);
+}
+
 // A late session response must not restore an old menu after a change of account.
 let revision = 0;
 async function refresh() {
   const current = ++revision;
   try {
     const { account } = await api('/session');
-    if (current === revision) menu.update(account);
+    if (current === revision) update(account);
   } catch {
-    if (current === revision) menu.update(null);
+    if (current === revision) update(null);
   }
 }
 onSessionChange(() => {
+  if (inRevision) return; // The protected page discards and rechecks its content.
   menu.update(null);
   refresh();
 });

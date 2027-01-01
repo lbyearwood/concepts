@@ -1,3 +1,4 @@
+import { catalogue } from './routes.generated.mjs';
 import { gradeRound, TOPIC } from '../assets/shoot-1-1.mjs';
 import { allowedRoute, historyPage, recordEvent } from './history.mjs';
 import { expireUnverified, queueVerification, requestVerification, verifyEmail } from './verification.mjs';
@@ -5,6 +6,7 @@ import { verifyChallenge } from './challenge.mjs';
 import { saveActivityResult, requestReset, resetPassword, authenticate, changeStudent, currentUser, join, limit, loginSalt, Problem, profile, signOut, studentResults, teacherAction } from './accounts.mjs';
 
 const site = 'https://csrevision.org.uk';
+const revisionPages = new Set(catalogue.pages.filter(path => /^\/(courses|concepts)\//.test(path)));
 const challenges = new Map([['/login', 'login'], ['/register', 'register'], ['/password/forgot', 'recovery'],
   ['/email/request', 'verification']]);
 const methods = new Map([
@@ -156,6 +158,26 @@ export default {
       headers.set('Access-Control-Allow-Credentials', 'true');
     } else if (path !== '/health' || origin) {
       return reply({ error: 'forbidden' }, 403);
+    }
+    // Only allow generated revision addresses. Never forward cookies, query
+    // parameters, conditional headers or arbitrary paths to the asset binding.
+    if (path.startsWith('/revision/') && !url.search) {
+      const page = path.slice('/revision'.length);
+      if (!revisionPages.has(page)) return reply({ error: 'not_found' }, 404);
+      if (request.method !== 'GET') return reply({ error: 'method' }, 405);
+      try {
+        const user = await currentUser(request, env.DB);
+        if (!user?.visitId) return reply({ error: 'signed_out' }, 401);
+        const asset = await env.REVISION.fetch(new URL(page, url.origin).href);
+        if (asset.status !== 200) return reply({ error: 'unavailable' }, 503);
+        headers.set('Access-Control-Expose-Headers', 'X-CSR-Visit, X-CSR-Access-Seconds');
+        headers.set('X-CSR-Visit', user.visitId);
+        headers.set('X-CSR-Access-Seconds', String(Math.max(0, user.accessUntil - Math.floor(Date.now() / 1000))));
+        headers.set('Content-Type', 'text/plain; charset=utf-8');
+        return new Response(asset.body, { headers });
+      } catch {
+        return reply({ error: 'unavailable' }, 503);
+      }
     }
     if (!methods.has(path) || url.search) return reply({ error: 'not_found' }, 404);
     if (request.method === 'OPTIONS') {

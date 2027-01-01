@@ -15,7 +15,7 @@
   function createTypingSound({ createContext, baseUrl, loadBuffer = fetchBuffer, isVisible = () => true, onChange = () => {}, random = Math.random, now = () => performance.now() }) {
     let context = null, gains = null, typingBuffer = null, buffers = new Map(), decoded = new Map(), enabled = true, unavailable = false, generation = 0;
     let played = 0, answersPlayed = 0, lastAnswer = '', errorKind = '', lastAnswerWaitMs = null;
-    const sources = new Set(), typingSources = new Set();
+    const sources = new Set(), typingSources = new Set(), cues = new Map();
     const report = () => onChange({ enabled, unavailable, ready: context?.state === 'running', played, answersPlayed, lastAnswer,
       typingActive: typingSources.size > 0, activeEffects: sources.size, errorKind, buffersReady: decoded.size,
       answerBuffersReady: decoded.size, typingBufferReady: !!typingBuffer,
@@ -47,7 +47,7 @@
           gains = { typing: context.createGain(), answer: context.createGain() };
           gains.typing.gain.value = 0.045; gains.answer.gain.value = 0.22;
           Object.values(gains).forEach(gain => gain.connect(context.destination));
-          buffers = new Map(); decoded = new Map();
+          buffers = new Map(); decoded = new Map(); cues.clear();
           typingBuffer = context.createBuffer(1, Math.ceil(context.sampleRate * 0.018), context.sampleRate);
           const samples = typingBuffer.getChannelData(0);
           for (let i = 0; i < samples.length; i++) {
@@ -71,6 +71,32 @@
         source.onended = () => { sources.delete(source); typingSources.delete(source); source.disconnect(); report(); };
         source.start(); return source;
       } catch (error) { stopSource(source); throw error; }
+    }
+    // Game cues share the same unlocked output, mute and cancellation as answers.
+    // Build them on first use so ordinary tutorials pay no extra audio cost.
+    function cue(kind) {
+      if (!visible() || (kind !== 'tick' && kind !== 'escape')) return;
+      const escape = kind === 'escape';
+      if (escape) stop();
+      try {
+        if (!cues.has(kind)) {
+          const duration = escape ? 0.48 : 0.105;
+          const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
+          const samples = buffer.getChannelData(0);
+          let phase = 0;
+          for (let i = 0; i < samples.length; i++) {
+            const t = i / (samples.length - 1);
+            // A falling whistle for a final escape, a short steady beep per number.
+            const hz = escape ? 235 + 825 * (1 - t) ** 2 : 720;
+            phase += 2 * Math.PI * hz / context.sampleRate;
+            const envelope = Math.min(1, t * 16) * (1 - t) ** 1.4;
+            samples[i] = 0.52 * envelope * Math.sin(phase);
+          }
+          cues.set(kind, buffer);
+        }
+        play(kind, cues.get(kind));
+        report();
+      } catch (_) { errorKind = kind; report(); }
     }
     function tap(character) {
       if (character === '\n' || !visible()) return;
@@ -100,7 +126,7 @@
     }
     function setEnabled(value) { enabled = value; if (!enabled) stop(); report(); if (enabled) void unlock(); }
     function dispose() { stop(); if (context && context.state !== 'closed') void context.close().catch(() => {}); }
-    return { unlock, tap, answer, stopTyping, stop, dispose, setEnabled, get enabled() { return enabled; } };
+    return { unlock, tap, answer, cue, stopTyping, stop, dispose, setEnabled, get enabled() { return enabled; } };
   }
   const api = { createTypingSound, soundFiles };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

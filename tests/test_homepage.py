@@ -1,4 +1,4 @@
-"""Verify public revision entry and the optional account page."""
+"""Verify the public homepage and signed-in revision entry."""
 from pathlib import Path
 import json
 import posixpath
@@ -67,8 +67,9 @@ class HomepageTests(unittest.TestCase):
         self.assertEqual(message['tabindex'], '-1')
         self.assertIn('hidden', message)
         self.assertTrue(any(a.get('id') == 'account-notice' and a.get('role') == 'status' for t, a in tags))
-        self.assertIn('Continue without signing in', html)
-        self.assertTrue(any(t == 'a' and a.get('href') == HUB for t, a in tags))
+        self.assertNotIn('Continue without signing in', html)
+        onward = [a for t, a in tags if t == 'a' and a.get('href') == HUB]
+        self.assertTrue(onward and all('hidden' in a for a in onward))
         self.assertFalse(any(t in {'iframe', 'pre', 'code'} for t, _ in tags))
 
     def test_signed_in_student_panel_does_not_display_the_email_address(self):

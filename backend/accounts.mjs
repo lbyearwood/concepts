@@ -40,6 +40,7 @@ export async function currentUser(request, db) {
   if (!session) return null;
   return db.prepare(
     'SELECT u.id, u.first_name AS firstName, u.surname, u.email, u.is_teacher AS teacher, s.visit_id AS visitId, ' +
+    'MIN(s.expires_at, COALESCE((SELECT freeze_at FROM pending_verification WHERE user_id=u.id), s.expires_at)) AS accessUntil, ' +
     'EXISTS(SELECT 1 FROM student_managers a WHERE a.user_id = u.id) AS managesStudents ' +
     'FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > unixepoch() ' +
     'AND NOT EXISTS (SELECT 1 FROM pending_verification p WHERE p.user_id = u.id AND p.freeze_at <= unixepoch())'

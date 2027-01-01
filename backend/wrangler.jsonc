@@ -2,6 +2,13 @@
   "name": "csrevision-accounts",
   "main": "worker.mjs",
   "compatibility_date": "2026-09-01",
+  "build": { "command": "node ../scripts/package-revision.mjs worker" },
+  "assets": {
+    "directory": "./.revision",
+    "binding": "REVISION",
+    "run_worker_first": true,
+    "html_handling": "none"
+  },
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "api.csrevision.org.uk", "custom_domain": true }],

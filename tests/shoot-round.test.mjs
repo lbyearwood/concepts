@@ -1,13 +1,69 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { drawRound, gradeRound, PASSES, LENGTH, SPARES, sets } from '../assets/shoot-1-1.mjs';
-import { flightPlan, flightAt, fire, birdEscaped, newRound, startRound, advanceFeedback, complete, FEEDBACK_MS } from '../assets/shoot-round.mjs';
+import { flightPlan, flightAt, fire, birdEscaped, newRound, startRound, advanceFeedback, complete, countdownNumber, BIRD_KEYS, FEEDBACK_MS } from '../assets/shoot-round.mjs';
 
 function playingRound() {
   const round = newRound();
   assert.equal(startRound(round), true);
   return round;
 }
+
+test('the five answer letters stay distinct from any numbers in the answers', () => {
+  assert.deepEqual(BIRD_KEYS, ['A', 'B', 'C', 'D', 'E']);
+  for (const q of sets.flat()) assert.equal(q.options.length, BIRD_KEYS.length);
+});
+
+test('only a resolved non-final question counts down 3, 2, 1 during feedback', () => {
+  const game = playingRound();
+  for (let i = 0; i < LENGTH; i++) {
+    assert.equal(countdownNumber(game), 0);
+    if (i === 0) {
+      assert.ok(fire(game, null));
+      assert.equal(countdownNumber(game), 0);
+      assert.equal(advanceFeedback(game, 2000), false);
+      birdEscaped(game);
+    } else if (i === 1) {
+      while (!game.outcome) assert.ok(fire(game, null));
+      assert.equal(game.outcome, 'incorrect');
+    } else if (i % 2) {
+      birdEscaped(game);
+    } else {
+      assert.ok(fire(game, game.questions[i].answer));
+    }
+    assert.equal(countdownNumber(game), 0);
+    if (i === LENGTH - 1) {
+      assert.equal(advanceFeedback(game, 1000), false);
+      assert.equal(countdownNumber(game), 0);
+      break;
+    }
+    for (const number of [3, 2, 1]) {
+      assert.equal(advanceFeedback(game, 999), false);
+      assert.equal(countdownNumber(game), number === 3 ? 0 : number + 1);
+      assert.equal(advanceFeedback(game, 1), false);
+      assert.equal(countdownNumber(game), number);
+      assert.equal(advanceFeedback(game, 0), false);
+      assert.equal(countdownNumber(game), number);
+    }
+    assert.ok(advanceFeedback(game, 1000));
+    assert.equal(game.index, i + 1);
+  }
+});
+
+test('a retry on question ten is unfinished even with ten answer rows', () => {
+  const game = playingRound();
+  for (let i = 0; i < LENGTH - 1; i++) {
+    fire(game, game.questions[i].answer);
+    assert.equal(complete(game), false);
+    advanceFeedback(game, FEEDBACK_MS);
+  }
+  assert.ok(fire(game, null));
+  assert.equal(game.answers.length, LENGTH);
+  assert.equal(complete(game), false);
+  assert.equal(game.outcome, null);
+  assert.ok(fire(game, game.questions.at(-1).answer));
+  assert.equal(complete(game), true);
+});
 
 test('the opening prompt stays fixed, with no shots or escape before Start', () => {
   const game = newRound();
