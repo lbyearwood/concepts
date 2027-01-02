@@ -76,6 +76,19 @@
   color:var(--ink); font:18px/1.55 Arial,Helvetica,sans-serif; user-select:text; -webkit-user-select:text;
 }
 .wt-pad small { text-align:right; }
+.wt-pad:has(.wt-locked) { display:block; }
+.wt-locked { padding:16px; background:#fff1f6; border-left:5px solid var(--pink); }
+.wt-locked strong { color:#9d003c; font-size:19px; }
+#written-test .wt-locked p { margin-top:8px; }
+.wt-confirm {
+  width:min(430px,calc(100% - 28px)); max-width:none; padding:clamp(16px,3vw,26px);
+  border:3px solid var(--ink); color:var(--ink); background:white; font:inherit;
+  box-shadow:6px 6px 0 var(--ink);
+}
+.wt-confirm::backdrop { background:rgb(16 18 35 / .48); }
+#written-test .wt-confirm h3 { font-size:24px; }
+#written-test .wt-confirm p { margin:12px 0 22px; }
+.wt-confirm .wt-actions { justify-content:flex-end; flex-wrap:wrap; }
 .wt-script { border-top:var(--border); padding:22px 0; }
 .wt-script .wt-top { border:0; padding:0; }
 .wt-response { min-width:0; display:grid; align-content:start; gap:12px; }

@@ -267,6 +267,34 @@ function student(tests) {
   footer.append(button('Refresh',() => load(),'secondary'));
 }
 
+function confirmNext(entry,number,input,save) {
+  if (entry.confirmation) return;
+  const wasLocked = entry.voided;
+  const prompt = node('dialog',null,'confirm');
+  entry.confirmation = prompt;
+  const title = node('h3','Are you sure?');
+  title.id = 'wt-confirm-title';
+  const message = node('p',wasLocked
+    ? 'This question is locked for 0 marks. Move on to question ' + number + '?'
+    : 'Once you move on to question ' + number + ', you cannot change this answer.');
+  message.id = 'wt-confirm-message';
+  prompt.setAttribute('aria-labelledby',title.id);
+  prompt.setAttribute('aria-describedby',message.id);
+  const actions = node('div',null,'actions');
+  actions.append(button('Cancel',() => prompt.close(),'secondary'),
+    button('Yes, move on',() => prompt.close('next')));
+  prompt.append(title,message,actions);
+  prompt.addEventListener('close',() => {
+    prompt.remove();
+    entry.confirmation = null;
+    if (active !== entry || !dialog.open || document.hidden || entry.voided !== wasLocked) return;
+    if (prompt.returnValue === 'next') save();
+    else if (!entry.voided) input.focus({preventScroll:true});
+  },{once:true});
+  dialog.append(prompt);
+  prompt.showModal();
+}
+
 function openQuestion(id,position) {
   if (busy || document.hidden) return;
   const key = {id,position,ticket:crypto.randomUUID()};
@@ -285,10 +313,17 @@ function openQuestion(id,position) {
     input.autocapitalize = 'off';
     label.htmlFor = input.id;
     const counter = node('small','0 / 700');
-    const next = button(position+1 === data.count ? 'Submit test' : 'Next question',async () => {
-      if (busy || active !== entry || document.hidden || (!entry.voided && !input.value.trim())) return;
+    const last = position+1 === data.count;
+    const canSave = () => !busy && active === entry && !document.hidden && (entry.voided || input.value.trim());
+    const next = button(last ? 'Submit test' : 'Next question',() => {
+      if (!canSave()) return;
+      if (last) saveAnswer();
+      else confirmNext(entry,position+2,input,saveAnswer);
+    });
+    async function saveAnswer() {
+      if (!canSave()) return;
       if (entry.pending) await entry.pending;
-      if (busy || active !== entry || document.hidden) return;
+      if (!canSave()) return;
       input.disabled = true;
       entry.saving = true;
       await run('answer',{...key,answer:entry.voided ? '' : input.value,voided:entry.voided},result => {
@@ -301,7 +336,7 @@ function openQuestion(id,position) {
         input.disabled = entry.voided;
         if (document.hidden) leave();
       }
-    });
+    }
     input.oninput = () => {
       counter.textContent = input.value.length + ' / 700';
       next.disabled = !input.value.trim();
@@ -312,14 +347,19 @@ function openQuestion(id,position) {
     show(row);
     footer.append(note('Answers lock when you move on.'),next);
     entry.warn = () => {
-      alert.textContent = 'You left the test screen. This question is void and scores 0 marks. Your teacher can see the alert.';
-      input.disabled = true;
+      entry.confirmation?.close();
       input.value = '';
-      counter.textContent = '0 marks';
+      const locked = node('div',null,'locked');
+      locked.setAttribute('role','alert');
+      locked.append(node('strong','Question locked · 0 marks'),
+        node('p','The test screen was left while this question was open. Your teacher can see the alert.'),
+        node('p',last ? 'Select Submit test to finish.' : 'Select Next question to continue.'));
+      pad.replaceChildren(locked);
       next.disabled = false;
     };
     if (entry.voided) entry.warn();
-    if (document.hidden) leave();
+    else if (document.hidden) leave();
+    else if (window.matchMedia('(pointer: fine)').matches) input.focus({preventScroll:true});
   });
 }
 
@@ -338,6 +378,7 @@ function closeTest() {
   dialog.close();
 }
 function clear() {
+  active?.confirmation?.close();
   leave();
   active = null;
   version++;
