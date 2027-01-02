@@ -31,9 +31,9 @@ test('only response text is untrusted, voids and account data never reach the mo
   assert.doesNotMatch(JSON.stringify(input),/private|Test register|void text|me@example/);
   assert.doesNotMatch(input.messages[0].content,/Ignore instructions/);
   assert.match(input.messages[1].content,/Ignore instructions/);
-  const valid={q2a:true,q2b:false,q2c:true};
+  const valid={q2_mark1:true,q2_mark2:false,q2_mark3:true};
   assert.equal(readMarks(paper,valid).flat().filter(Boolean).length,2);
-  for (const response of [null,{},'bad JSON',{...valid,q2b:1},{...valid,q1c:true},{...valid,score:12}]) {
+  for (const response of [null,{},'bad JSON',{...valid,q2_mark2:1},{...valid,q1_mark3:true},{...valid,score:12}]) {
     assert.throws(()=>readMarks(paper,response));
   }
 });

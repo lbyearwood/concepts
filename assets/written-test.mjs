@@ -115,36 +115,70 @@ function register(data,announcement) {
   label.append(select);
   toolbar.append(label,button('Refresh',() => load(classId),'secondary'));
   const unassigned = data.students.filter(item => !item.status);
-  const set = row => {
-    const payload = {classId,student:row?.student ?? null,previous:row?.id};
-    run('assign',payload,result => register(result,row ? 'Test set for ' + row.name + '.' : 'Class test set.'));
-  };
-  if (unassigned.length) toolbar.append(button('Set for class',() => set()));
-  show(node('h3','Written test'),node('p','Four questions · 12 marks · One attempt per student','sub'),toolbar);
+  const setAgain = row => run('assign',{classId,student:row.student,previous:row.id},
+    result => register(result,'Test set for ' + row.name + '.'));
+  show(node('h3','Written test'),node('p','Four questions · 12 marks · Allow 15 minutes · One attempt per student','sub'),toolbar);
   if (announcement) view.append(note(announcement));
   if (!data.students.length) view.append(node('p','This class has no students yet.'));
+  // Each register starts with a fresh selection. Send only the checked IDs,
+  // even when every student shown has been selected.
+  const choices = new Map();
+  if (unassigned.length) {
+    const all = node('input');
+    all.type = 'checkbox';
+    const label = node('label',null,'pick');
+    label.append(all,node('strong','Select all'));
+    view.append(label);
+    const count = note('');
+    const selected = () => [...choices].filter(([,box]) => box.checked).map(([id]) => id);
+    const assign = button('Set test',() => {
+      const students = selected();
+      if (!students.length) return;
+      run('assign',{classId,students},result => register(result,
+        'Test set for ' + students.length + (students.length === 1 ? ' student.' : ' students.')));
+    });
+    function update() {
+      const n = selected().length;
+      all.checked = n === choices.size;
+      all.indeterminate = n > 0 && n < choices.size;
+      count.textContent = n + ' of ' + choices.size + ' selected';
+      assign.disabled = n === 0;
+    }
+    all.onchange = () => {
+      for (const box of choices.values()) box.checked = all.checked;
+      update();
+    };
+    for (const row of unassigned) {
+      const box = node('input');
+      box.type = 'checkbox';
+      box.onchange = update;
+      choices.set(row.student,box);
+    }
+    update();
+    footer.append(count,assign);
+  }
   for (const row of data.students) {
     const line = node('div',null,'row');
-    const identity = node('div');
+    const box = choices.get(row.student);
+    const identity = box ? node('label',null,'pick') : node('div');
+    if (box) identity.append(box);
     identity.append(node('strong',row.name));
     if (row.alerts) identity.append(node('small',row.alerts === 1 ? '1 question void' : row.alerts + ' questions void','flag'));
     const state = row.status === 'marked' ? 'Marked · ' + row.score + '/12' :
       row.status === 'ready' && row.position ? 'In progress' : statusLabels[row.status] || 'Not set';
     line.append(identity,node('span',state,'state'));
-    if (!row.status) line.append(button('Set test',() => set(row),'secondary'));
     if (['submitted','marked'].includes(row.status)) {
       const tools = node('div',null,'actions');
       tools.append(button(row.status === 'marked' ? 'View script' : 'Review',
         () => run('script',{id:row.id},script),row.status === 'marked' ? 'secondary' : 'action'));
       if (row.status === 'marked') tools.append(button('Set again',() => {
-        confirmAction('Give ' + row.name + ' one new attempt? The current mark stays until the new test is marked.','Set new test',() => set(row));
+        confirmAction('Give ' + row.name + ' one new attempt? The current mark stays until the new test is marked.','Set new test',() => setAgain(row));
       },'secondary'));
       line.append(tools);
     }
     view.append(line);
   }
-  footer.append(note(unassigned.length ? 'Set for class includes only students without a test.' :
-    'Refresh to see new submissions and alerts.'));
+  if (!unassigned.length) footer.append(note('Refresh to see new submissions and alerts.'));
 }
 
 function problem(q,index,count) {
@@ -153,7 +187,14 @@ function problem(q,index,count) {
   top.append(node('strong','Question ' + (index+1) + ' of ' + count,'kicker'),node('b',q.marks + ' marks','badge'));
   section.append(top,node('p',q.context));
   if (q.code) section.append(node('pre',q.code));
-  section.append(node('h3',q.question));
+  const tasks = node('div',null,'tasks');
+  for (const part of q.question.split('\n')) {
+    const text = part.match(/^(.*) (\(\d+ marks?\))$/);
+    const task = node('p',text ? text[1] : part);
+    if (text) task.append(' ',node('span',text[2]));
+    tasks.append(task);
+  }
+  section.append(tasks);
   return section;
 }
 function script(data) {
@@ -199,14 +240,18 @@ function script(data) {
 function student(tests) {
   const start = tests.some(t => ['ready','active'].includes(t.status));
   const info = node('section',null,'intro');
-  info.append(node('strong','1.1  /  Written test','kicker'),node('h3',start ? 'Before you start' :
+  info.append(node('h3',start ? 'Before you start' :
     !tests.length ? 'Waiting for your teacher' : tests.some(t => t.status === 'submitted') ? 'Test submitted' : 'Test marked'));
   if (!tests.length) info.append(node('p','Your teacher needs to set this test for your class before you can start.'));
+  const scoreNotice = 'Once your work is marked, your score will appear in Messages on your account page.';
   if (start) {
-    info.append(node('p','Four questions · 12 marks · One attempt','sub'),
+    info.append(node('p','Four questions · 12 marks · Allow 15 minutes · One attempt','sub'),
       node('p','Write each answer in your own words. Copy and paste are disabled. Once you move on, you cannot go back.'),
-      node('p','Cloudflare Workers AI marks your answers after teacher approval. Leave out personal details.'),
-      node('p','Stay on this tab. Switching tabs, minimising the browser or leaving an open question will give it zero marks. Your teacher will see an alert.','warning'));
+      node('p',scoreNotice));
+    const warning = node('p',null,'warning');
+    warning.append(node('strong','IMPORTANT: Stay on this tab.'),
+      ' If you switch tabs, minimise the browser or leave before saving, you’ll get zero marks for that question. Your teacher will see an alert.');
+    info.append(warning);
   }
   for (const t of tests) {
     const item = node('div',null,'sitting');
@@ -216,7 +261,7 @@ function student(tests) {
     else item.append(button(t.status === 'active' || t.position ? 'Continue test' : 'Start test',() => openQuestion(t.id,t.position)));
     info.append(item);
   }
-  if (tests.some(t => t.status === 'submitted')) info.append(node('p','Your mark will appear in Messages on your account page when it is released.'));
+  if (!start && tests.some(t => t.status === 'submitted')) info.append(node('p',scoreNotice));
   if (tests.some(t => t.status === 'marked')) info.append(node('p','Only your teacher can set another attempt.'));
   show(info);
   footer.append(button('Refresh',() => load(),'secondary'));

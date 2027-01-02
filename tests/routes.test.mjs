@@ -18,7 +18,10 @@ test('public shells hold no lesson body or answer bank and keep the correct scri
   for (const path of pages) {
     const source = read(path.slice(1));
     const entry = shell(source), revision = lesson(path, source);
-    assert.doesNotMatch(entry, /data-lesson-src|docs\.google|id="problem-data"|tutorial-guide-data|<aside|<dialog|shoot-bank|match-bank|crossword-bank|wordsearch-bank|quiz-prompts|<iframe/);
+    // These public modules read the signed-in DOM. Only their literal preload
+    // tags are allowed here. The JSON bodies must stay behind the Worker.
+    const noReaders = entry.replace(/<link rel="modulepreload" href="\/assets\/(?:shoot|match|crossword|wordsearch)-bank\.mjs">/g, '');
+    assert.doesNotMatch(noReaders, /data-lesson-src|docs\.google|id="problem-data"|tutorial-guide-data|<aside|<dialog|shoot-bank|match-bank|crossword-bank|wordsearch-bank|quiz-prompts|<iframe/);
     assert.match(entry, /assets\/revision\.mjs/);
     const scripts = [...source.matchAll(/<script [^>]*src="([^"]+)"/g)].map(m => m[1].split('?')[0]).slice(1);
     assert.deepEqual([...entry.matchAll(/<link data-start .+?href="([^"]+)"/g)].map(m => m[1].split('?')[0]), scripts);
@@ -189,4 +192,50 @@ test('active CSRevision tabs signal each other without sharing the page address 
   assert.equal(changes,0);
   handlers.message();
   assert.equal(changes,1);
+});
+
+test('first visits authorise immediately and load each activity only when requested', async () => {
+  const path = catalogue.quiz[0];
+  const entry = shell(read(path.slice(1)));
+  const [early] = entry.split('<template');
+  assert.ok(early.indexOf('fetch(') > 0 && early.indexOf('fetch(') < early.indexOf('assets/routes.js'));
+  assert.doesNotMatch(early,/written-test|shoot-game|quiz-game|crossword-game|match-game|wordsearch-game|tutorial-typing-sound/);
+  const templates = [...entry.matchAll(/<template data-activity="(.*?)" data-dialog="(.*?)">([\s\S]*?)<\/template>/g)];
+  assert.deepEqual(templates.map(m=>m[1]).sort(),['crossword','mix-match','quiz','shoot-the-answer','test','wordsearch']);
+  for (const [, ,name,body] of templates) {
+    assert.ok(body.includes(name+'.css') && body.includes(name+'.mjs'));
+    assert.equal(body.match(/data-start/g).length,1);
+  }
+  const requests = [], channels = [];
+  class Channel {
+    constructor() { channels.push(this); }
+    close() { this.closed = true; }
+  }
+  function begin() {
+    const window = {addEventListener(){}};
+    const location = { hostname:'csrevision.org.uk', pathname:path, reload(){ this.reloaded = true; } };
+    const fetch = async (url,options) => {
+      requests.push({url,options});
+      return new Response('lesson',{headers:{'X-CSR-Access-Seconds':'60'}});
+    };
+    vm.runInNewContext(read('assets/revision-request.js'), {
+      window,location,fetch,BroadcastChannel:Channel,AbortController,setTimeout,clearTimeout
+    });
+    return {window,location};
+  }
+  const first = begin();
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].url,'https://api.csrevision.org.uk/revision'+path);
+  assert.equal(requests[0].options.cache,'no-store');
+  assert.equal(requests[0].options.credentials,'include');
+  const result = await first.window.takeRevision();
+  assert.equal(result.html,'lesson');
+  assert.ok(result.expiry > Date.now());
+  assert.equal(first.window.takeRevision,undefined);
+  assert.ok(channels[0].closed);
+  const next = begin();
+  assert.equal(requests.length,2);
+  channels[1].onmessage();
+  assert.equal(requests[1].options.signal.aborted,true);
+  assert.ok(next.location.reloaded);
 });

@@ -1157,8 +1157,13 @@ test('revision content requires a live student or teacher session on an allowed 
     assert.match(r.headers.get('Cache-Control'), /no-store/);
     assert.ok(Number(r.headers.get('X-CSR-Access-Seconds')) > 0);
     assert.ok(r.headers.get('X-CSR-Visit'));
+    assert.equal(r.headers.get('X-CSR-Role'),'student');
+    assert.match(r.headers.get('Access-Control-Expose-Headers'),/X-CSR-Role/);
   }
-  assert.equal((await call(target, null, owner)).status, 200);
+  const privileged = await call(target, null, owner);
+  assert.equal(privileged.status,200);
+  assert.equal(privileged.headers.get('X-CSR-Role'),'teacher');
+  assert.equal((await call(target)).headers.get('X-CSR-Role'),null);
   assert.equal((await call(target, null, owner, { headers:{Origin:'https://elsewhere.example'} })).status, 403);
   ageStudent(sql, learner.body.account.reference, 30 * 86400);
   assert.equal((await call(target, null, student)).status, 401);
@@ -1410,6 +1415,41 @@ async function writtenClass(t) {
   return {call,teach,pupil,other,second,set,profile,results,classId,sql,env};
 }
 
+test('Select all sends an explicit class subset. Unticked, stale and previously set pupils stay untouched', async t => {
+  const {teach,pupil,other,second,classId,sql}=await writtenClass(t);
+  const [a,b]=(await teach('status',{classId})).body.students.map(row=>row.student);
+  const selected={classId,students:[a]};
+  assert.equal((await other('assign',selected)).status,403);
+  assert.equal((await pupil('assign',selected)).status,403);
+  for (const students of [null,[],[a,a],[a,123]]) {
+    assert.equal((await teach('assign',{classId,students})).status,400);
+  }
+  assert.equal((await teach('assign',{...selected,student:null})).status,400);
+  assert.equal((await teach('assign',{classId,students:[a,crypto.randomUUID()]})).status,409);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM written_tests').get().n,0);
+  assert.equal((await teach('assign',selected)).status,200);
+  assert.deepEqual(sql.prepare('SELECT user_id FROM written_tests').all().map(r=>r.user_id),[a]);
+  const counts = await Promise.all([pupil,second].map(async client=>(await client('status')).body.tests.length));
+  assert.deepEqual(counts.sort(),[0,1]);
+  assert.equal((await teach('assign',{classId,students:[a,b]})).status,409);
+  assert.equal((await teach('assign',{classId,students:[b]})).status,200);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM written_tests').get().n,2);
+});
+
+test('an unopened question gets clearer wording while a displayed question keeps its original wording', async t => {
+  const {set,pupil,sql}=await writtenClass(t);
+  await set();
+  const {id}=(await pupil('status')).body.tests[0];
+  const plan=['tickets1','books1','locker1','race1'];
+  const key={id,position:0,ticket:crypto.randomUUID()};
+  sql.prepare("UPDATE written_tests SET plan=?,status='active',ticket=? WHERE id=?").run(JSON.stringify(plan),key.ticket,id);
+  assert.match((await pupil('open',key)).body.question.question,/Write the two lines/);
+  assert.equal((await pupil('answer',{...key,answer:'13, 6'})).status,200);
+  const q=(await pupil('open',{...key,position:1,ticket:crypto.randomUUID()})).body.question;
+  assert.match(q.question,/The user enters 7/);
+  assert.deepEqual(JSON.parse(sql.prepare('SELECT plan FROM written_tests WHERE id=?').get(id).plan),['tickets1','books2','locker1','race1']);
+});
+
 test('written Test is private until assigned, with a single shuffled paper for each student',async t => {
   const {call,pupil,second,teach,other,set,classId,sql} = await writtenClass(t);
   assert.equal((await call('/tests/status',{})).status,401);
@@ -1483,7 +1523,7 @@ test('written Test locks responses and voids, then one approval marks and notifi
   env.AI = { async run(model,input) {
     calls++;
     assert.match(model,/^@cf\/meta\/llama-3\.3-/);
-    assert.doesNotMatch(JSON.stringify(input),/Asha|Stone|example\.test|Topic 1\.1|q2a/);
+    assert.doesNotMatch(JSON.stringify(input),/Asha|Stone|example\.test|Topic 1\.1|q2_mark/);
     assert.deepEqual((await teach('approve',{id})).status,409);
     const keys = input.response_format.json_schema.required;
     assert.equal(keys.length,9);
@@ -1559,7 +1599,7 @@ test('missing AI, incomplete responses and the daily cap keep submissions pendin
   assert.equal((await profile()).testMessages,undefined);
   sql.exec("UPDATE test_ai_budget SET day=date('now','-1 day')");
   env.AI.run = async (_,input) => ({response:JSON.stringify(Object.fromEntries(
-    input.response_format.json_schema.required.map(key => [key,key.endsWith('a')])
+    input.response_format.json_schema.required.map(key => [key,key.endsWith('_mark1')])
   ))});
   assert.equal((await teach('approve',{id})).body.score,4);
   assert.equal((await profile()).testMessages[0].score,4);

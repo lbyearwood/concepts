@@ -35,7 +35,11 @@ onSessionChange(() => {
   menu.update(null);
   refresh();
 });
-refresh();
+// The Worker already checked this document's session. A menu needs only
+// the role, not the full profile, classes, messages or a second D1 request.
+const role = anchor.closest('.revision-account')?.dataset.role;
+if (role === 'student' || role === 'teacher') update({teacher:role === 'teacher'});
+else refresh();
 window.addEventListener('pageshow', event => {
   if (event.persisted) refresh();
 });

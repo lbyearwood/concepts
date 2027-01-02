@@ -177,7 +177,7 @@ async function loadUnit() {
 async function start() {
   const id = ++requestNumber;
   try {
-    const { account } = await api('/session');
+    const [{ account }, units] = await Promise.all([api('/session'), routes.loadCourse()]);
     if (id !== requestNumber) return;
     menu.update(account);
     if (!account?.teacher) throw new Error(account ? 'forbidden' : 'signed_out');
@@ -185,8 +185,6 @@ async function start() {
       showMessage('Create a class on your dashboard to start using the markbook.', 'Back to dashboard');
       return;
     }
-    const units = await routes.loadCourse();
-    if (id !== requestNumber) return;
     course = units.map((unit) => ({ name: unit.title, titles: unit.topics.map((topic) => topic.title) }));
     for (const item of account.owned) group.add(new Option(item.name, item.id));
     group.selectedIndex = 0;

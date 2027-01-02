@@ -2,8 +2,6 @@ import { onSessionChange } from './account-session.mjs?v=1';
 import { protectActivity } from './activity-clipboard.mjs?v=1';
 
 const routes = window.CSRRoutes;
-const local = ['localhost', '127.0.0.1'].includes(location.hostname);
-const origin = local ? 'http://' + location.hostname + ':8787' : 'https://api.csrevision.org.uk';
 let inactive = false;
 function clear() {
   inactive = true;
@@ -19,30 +17,105 @@ onSessionChange(() => { clear(); location.reload(); });
 window.addEventListener('pagehide', clear);
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 
-async function openPage() {
-  let path = location.pathname.replace(/\/$/, '/index.html');
-  if (!path.endsWith('.html')) path += '.html';
-  const response = await fetch(origin + '/revision' + path, {
-    credentials:'include', cache:'no-store', redirect:'error', referrerPolicy:'no-referrer',
-    signal:AbortSignal.timeout(15000)
+function loadElement(element) {
+  return new Promise((resolve, reject) => {
+    element.onload = resolve;
+    element.onerror = () => { element.remove(); reject(new Error('Asset unavailable')); };
+    document.head.append(element);
   });
+}
+
+function startScript(link) {
+  const script = document.createElement('script');
+  if (link.rel === 'modulepreload') script.type = 'module';
+  script.src = link.getAttribute('href');
+  return loadElement(script);
+}
+
+// An activity starts only on its first click or direct URL. Its existing
+// dialog controller then owns future opens, Close and Back/Forward.
+function connectActivities() {
+  let shared;
+  function load(template) {
+    const fragment = template.content.cloneNode(true);
+    for (const preload of fragment.querySelectorAll('link[rel="modulepreload"]')) {
+      preload.removeAttribute('data-start');
+      document.head.append(preload);
+    }
+    const style = fragment.querySelector('link[rel="stylesheet"]');
+    const styleReady = loadElement(style);
+    const script = fragment.querySelector('link[as="script"]');
+    return script ? Promise.all([styleReady,startScript(script)]) : styleReady;
+  }
+  function commonAssets() {
+    return shared ??= load(document.querySelector('template[data-game-shared]'))
+      .catch(error => { shared = null; throw error; });
+  }
+  for (const template of document.querySelectorAll('template[data-activity]')) {
+    const { activity, dialog } = template.dataset;
+    const hash = '#' + activity;
+    const card = document.querySelector('button[aria-controls="' + dialog + '"]');
+    const caption = card.querySelector('.activity-card-description');
+    const label = caption.textContent;
+    const src = template.content.querySelector('[data-start]').getAttribute('href');
+    let loading = false, ready = false;
+    async function open() {
+      if (inactive || loading || ready) return;
+      loading = true;
+      card.setAttribute('aria-busy','true');
+      caption.textContent = 'Opening…';
+      try {
+        await Promise.all([load(template), activity !== 'test' && commonAssets()]);
+        if (inactive) return;
+        caption.textContent = label;
+        // The module synchronises with the current URL when it registers,
+        // so leaving during a slow download cannot reopen an abandoned game.
+        await import(new URL(src, document.baseURI).href);
+        ready = true;
+        card.removeEventListener('click', choose);
+      } catch {
+        if (!inactive) {
+          routes.failure('course','COURSE_LOAD');
+          caption.textContent = 'Couldn’t open. Try again.';
+          if (location.hash === hash) routes.write(location.pathname + location.search, true);
+        }
+      } finally {
+        loading = false;
+        card.removeAttribute('aria-busy');
+      }
+    }
+    function choose() {
+      if (location.hash !== hash) routes.write(hash, false, { overlay:activity });
+      void open();
+    }
+    card.addEventListener('click', choose);
+    routes.listen(url => { if (url.hash === hash) void open(); });
+    if (location.hash === hash) void open();
+  }
+}
+
+async function openPage() {
+  // Older entry pages can still start a fresh request during deployment.
+  if (!window.takeRevision) await import('./revision-request.js');
+  const loaded = await window.takeRevision();
   if (inactive) return;
+  if (!loaded) throw new Error('Revision unavailable');
+  const {response, expiry, html} = loaded;
   if (response.status === 401) return signIn();
   const visit = response.headers.get('X-CSR-Visit');
-  const seconds = Number(response.headers.get('X-CSR-Access-Seconds'));
-  if (!response.ok || !visit || !(seconds > 0)) throw new Error('Revision unavailable');
-  const expiry = Date.now() + seconds * 1000;
-  const html = await response.text();
-  if (inactive) return;
+  if (!response.ok || !visit || !Number.isFinite(expiry)) throw new Error('Revision unavailable');
   if (Date.now() >= expiry) return signIn();
   const page = new DOMParser().parseFromString(html, 'text/html');
-  if (!page.querySelector('.revision-account')) throw new Error('Missing revision content');
+  const menu = page.querySelector('.revision-account');
+  if (!menu) throw new Error('Missing revision content');
+  menu.dataset.role = response.headers.get('X-CSR-Role') || '';
 
   routes.identify(visit);
   setTimeout(() => { if (!inactive) signIn(); }, expiry - Date.now());
   document.title = page.title;
   document.body.replaceWith(page.body);
   document.querySelectorAll('main, dialog').forEach(protectActivity);
+  connectActivities();
   // Preserve the inline concept models. Embedded JSON remains inert.
   for (const original of document.body.querySelectorAll('script:not([type]):not([src])')) {
     const script = document.createElement('script');
@@ -51,14 +124,7 @@ async function openPage() {
   }
   for (const link of document.head.querySelectorAll('link[data-start]')) {
     if (inactive) break;
-    const script = document.createElement('script');
-    if (link.rel === 'modulepreload') script.type = 'module';
-    script.src = link.href;
-    await new Promise((resolve, reject) => {
-      script.onload = resolve;
-      script.onerror = reject;
-      document.head.append(script);
-    });
+    await startScript(link);
   }
 }
 

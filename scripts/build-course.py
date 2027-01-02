@@ -265,6 +265,7 @@ def activity_menu_page(html, games=None):
             html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/written-test.css?v=1">
   <script type="module" src="../../assets/written-test.mjs?v=1"></script>
 </head>''', 1)
+        html = re.sub(r'(assets/written-test\.(?:css|mjs))\?v=\d+', r'\1?v=2', html)
         if 'id="written-test"' not in html:
             html = html.replace('</body>', '  <dialog id="written-test" aria-labelledby="wt-title"></dialog>\n</body>', 1)
         if 'assets/quiz-game.mjs' not in html:

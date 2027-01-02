@@ -1,6 +1,6 @@
 import { Problem } from './accounts.mjs';
 import { markPaper } from './test-marking.mjs';
-import { newPaper, prompt, rubric } from './test-1-1.mjs';
+import { firstOpening, newPaper, prompt, rubric } from './test-1-1.mjs';
 
 export const testPaths = ['/tests/status','/tests/assign','/tests/open','/tests/answer',
   '/tests/void','/tests/script','/tests/approve'];
@@ -35,10 +35,24 @@ async function register(db, user, data, assigning) {
   if (assigning) {
     // Setting a class fills gaps only. Reissuing an individual test requires
     // the exact previously released script, so retries cannot grant a new sitting.
-    valid(data.classId === classId && (data.student === null || typeof data.student === 'string'));
-    const targets = students.filter(row => data.student === null ? !row.id :
-      row.student === data.student && (!row.id || (row.status === 'marked' && row.id === data.previous)));
-    requireState(targets.length > 0);
+    valid(data.classId === classId);
+    let targets;
+    if (Object.hasOwn(data,'students')) {
+      valid(Array.isArray(data.students) && data.students.length > 0 &&
+        data.students.every(id => typeof id === 'string') && !Object.hasOwn(data,'student') &&
+        !Object.hasOwn(data,'previous'));
+      const selected = new Set(data.students);
+      valid(selected.size === data.students.length);
+      targets = students.filter(row => !row.id && selected.has(row.student));
+      // A changed register must never broaden or silently trim the selection.
+      requireState(targets.length === selected.size);
+    } else {
+      // Allow the previous client during rollout and the individual retake flow.
+      valid(data.student === null || typeof data.student === 'string');
+      targets = students.filter(row => data.student === null ? !row.id :
+        row.student === data.student && (!row.id || (row.status === 'marked' && row.id === data.previous)));
+      requireState(targets.length > 0);
+    }
     const used = new Set(students.map(r => r.plan));
     const statements = targets.map(row => {
       let plan = json(newPaper());
@@ -121,9 +135,10 @@ async function pupil(db,user,path,data) {
     // Retrying a failed request from the same view uses the same in-memory ticket.
     if (active && row.ticket !== data.ticket && !voids.includes(position)) voids.push(position);
     if (!active || row.ticket !== data.ticket) {
-      requireState(await db.prepare(`UPDATE written_tests SET status='active',ticket=?,voids=?
+      if (!active) plan[position] = firstOpening(plan[position]);
+      requireState(await db.prepare(`UPDATE written_tests SET status='active',ticket=?,voids=?,plan=?
         WHERE id=? AND position=? AND status=? AND ticket IS ? RETURNING id`)
-        .bind(data.ticket,json(voids),row.id,position,row.status,row.ticket).first());
+        .bind(data.ticket,json(voids),json(plan),row.id,position,row.status,row.ticket).first());
     }
     return { question:prompt(plan[position]), voided:voids.includes(position), count:plan.length };
   }

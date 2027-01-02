@@ -192,7 +192,9 @@ export default {
         if (!user?.visitId) return reply({ error: 'signed_out' }, 401);
         const asset = await env.REVISION.fetch(new URL(page, url.origin).href);
         if (asset.status !== 200) return reply({ error: 'unavailable' }, 503);
-        headers.set('Access-Control-Expose-Headers', 'X-CSR-Visit, X-CSR-Access-Seconds');
+        // The account menu needs only the role from this live access check.
+        headers.set('Access-Control-Expose-Headers', 'X-CSR-Visit, X-CSR-Access-Seconds, X-CSR-Role');
+        headers.set('X-CSR-Role', user.teacher ? 'teacher' : 'student');
         headers.set('X-CSR-Visit', user.visitId);
         headers.set('X-CSR-Access-Seconds', String(Math.max(0, user.accessUntil - Math.floor(Date.now() / 1000))));
         headers.set('Content-Type', 'text/plain; charset=utf-8');
