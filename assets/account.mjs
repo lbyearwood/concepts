@@ -207,6 +207,8 @@ function showForm(create) {
   hidePassword();
   onward.hidden = true;
   get('student-classes').replaceChildren();
+  get('test-messages').hidden = true;
+  get('message-list').replaceChildren();
   get('join-form').reset();
 }
 
@@ -276,6 +278,14 @@ async function showAccount(user) {
   onward.textContent = 'Start revising';
   onward.hidden = false;
   get('student-panel').hidden = false;
+  get('test-messages').hidden = !user.testMessages?.length;
+  get('message-list').replaceChildren(...(user.testMessages || []).map(message => {
+    const item = document.createElement('li');
+    const date = new Date(message.markedAt).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+    item.textContent = date + ' · ' + message.className + ' · Your 1.1 Test has been marked. You scored ' +
+      message.score + '/12 (' + Math.round(message.score / 12 * 100) + '%).';
+    return item;
+  }));
   get('student-classes').replaceChildren(...user.classes.map(group => {
     const li = document.createElement('li');
     li.textContent = group.name;

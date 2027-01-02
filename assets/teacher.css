@@ -115,7 +115,7 @@
   .teacher { display:block; }
   .teacher-nav { display:block; position:static; height:auto; border:0; overflow:visible; }
   .teacher-brand { width:98px; margin:8px 16px 12px; }
-  .teacher-nav nav { display:grid; padding:0 12px; grid-template-columns:repeat(4,minmax(0,1fr)); border-bottom:2px solid var(--ink); gap:6px; }
+  .teacher-nav nav { display:grid; padding:0 12px; grid-template-columns:repeat(5,minmax(0,1fr)); border-bottom:2px solid var(--ink); gap:6px; }
   .teacher-nav nav :is(button,.markbook-link) { flex-direction:column; justify-content:center; min-height:61px; gap:4px; padding:7px 2px; font-size:14px; text-align:center; }
   .teacher-nav svg { width:21px; height:21px; }
   .teacher-profile { display:none; }
@@ -171,5 +171,6 @@
 }
 @media (max-width:420px) {
   .teacher-nav nav { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .teacher-nav nav .markbook-link:last-child { grid-column:1/-1; }
   .teacher-nav nav :is(button,.markbook-link) { flex-direction:row; min-height:44px; gap:6px; }
 }

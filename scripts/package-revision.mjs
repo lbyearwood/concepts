@@ -27,7 +27,7 @@ export function shell(html) {
     '<!doctype html>', '<html lang="en-GB"><head>', '<meta charset="UTF-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="robots" content="noindex">', '<title>CSRevision</title>',
-    '<script src="/assets/routes.js?v=6"></script>', ...links,
+    '<script src="/assets/routes.js?v=7"></script>', ...links,
     '<script type="module" src="/assets/revision.mjs?v=2"></script>',
     '</head><body><main style="margin:3rem auto;max-width:36rem;padding:1rem;font:1.125rem/1.5 Arial,sans-serif">',
     '<p role="status">Checking sign-in…</p>',

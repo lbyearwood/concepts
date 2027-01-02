@@ -1,4 +1,5 @@
 import { catalogue } from './routes.generated.mjs';
+import { writtenTest, testPaths } from './written-test.mjs';
 import { gradeQuiz } from './quiz-1-1.mjs';
 import { gradeWordsearch, WORDSEARCH_TOPIC } from '../assets/wordsearch-round.mjs';
 import { gradeCrossword, CROSSWORD_TOPIC } from '../assets/crossword-round.mjs';
@@ -21,6 +22,7 @@ const games = new Map([
   ['/activities/crossword/complete', { activity:'crossword', topic:CROSSWORD_TOPIC, grade:gradeCrossword }]
 ]);
 const methods = new Map([
+  ...testPaths.map(path => [path,'POST']),
   ...Array.from(games.keys(), path => [path, 'POST']),
   ['/history/list', 'POST'], ['/history/events', 'POST'],
   ['/health', 'GET'], ['/session', 'GET'], ['/students/results', 'GET'], ['/login', 'POST'], ['/register', 'POST'],
@@ -60,13 +62,13 @@ async function handle(request, env, path, ctx) {
   if (!env.DB || !env.ACCOUNT_LIMIT || !env.NETWORK_LIMIT || !env.ACCOUNT_PEPPER ||
       env.ACCOUNT_PEPPER.length < 43) throw new Problem(503, 'unavailable');
   if (path === '/health') {
-    if (!env.TURNSTILE_SECRET || !env.EMAIL?.send || !/^[a-f0-9]{64}$/.test(env.CLASS_CODE_KEY || '')) throw new Problem(503, 'unavailable');
+    if (!env.AI?.run || !env.TURNSTILE_SECRET || !env.EMAIL?.send || !/^[a-f0-9]{64}$/.test(env.CLASS_CODE_KEY || '')) throw new Problem(503, 'unavailable');
     await env.DB.prepare('SELECT p.freeze_at, l.expires_at, a1.locked_until, pr.expires_at, rb.day, u.id, c.code_box, u.login_salt, u.student_version, s.visit_id FROM users u ' +
       'LEFT JOIN pending_verification p ON 0 LEFT JOIN verification_links l ON 0 ' +
       'LEFT JOIN signin_attempts a1 ON 0 LEFT JOIN password_resets pr ON 0 LEFT JOIN reset_budget rb ON 0 ' +
       'LEFT JOIN student_managers a ON a.user_id = u.id JOIN sessions s ON s.user_id = u.id ' +
       'JOIN memberships m ON m.user_id = u.id JOIN classes c ON c.id = m.class_id ' +
-      'LEFT JOIN activity_results r ON r.class_id = c.id AND r.user_id = m.user_id LEFT JOIN visit_events e ON e.visit_id = s.visit_id LIMIT 0').all();
+      'LEFT JOIN activity_results r ON r.class_id = c.id AND r.user_id = m.user_id LEFT JOIN visit_events e ON e.visit_id = s.visit_id LEFT JOIN written_tests wt ON 0 LEFT JOIN test_ai_budget ab ON 0 LIMIT 0').all();
     return { body: { ready: true } };
   }
   if (path === '/session') {
@@ -79,6 +81,12 @@ async function handle(request, env, path, ctx) {
     return { visit: user.visitId, body: await studentResults(env.DB, user) };
   }
   const data = await readJson(request);
+  if (testPaths.includes(path)) {
+    const user = await currentUser(request,env.DB);
+    if (!user?.visitId || data.visit !== user.visitId) throw new Problem(401,'signed_out');
+    await limit(env.NETWORK_LIMIT,'test:' + user.id);
+    return { body:await writtenTest(env,user,path,data) };
+  }
   if (path === '/history/events' || path === '/history/list') {
     const user = await currentUser(request, env.DB);
     if (!user) throw new Problem(401, 'signed_out');

@@ -259,6 +259,12 @@ export async function profile(db, user) {
   if (!user.teacher) {
     const pending = await db.prepare('SELECT freeze_at AS freezeAt, delete_at AS deleteAt ' +
       'FROM pending_verification WHERE user_id = ?').bind(user.id).first();
+    const messages = await db.prepare(`
+      SELECT c.name AS className, t.score, t.marked_at AS markedAt FROM written_tests t
+      JOIN classes c ON t.class_id=c.id AND c.active=1
+      WHERE t.user_id=? AND t.topic='1.1' AND t.status='marked'
+      ORDER BY t.marked_at DESC LIMIT 10`).bind(user.id).all();
+    if (messages.results.length) result.testMessages = messages.results;
     if (pending) result.verification = { freezeAt: pending.freezeAt, deleteAt: pending.deleteAt };
   }
   if (user.teacher) {

@@ -54,6 +54,11 @@ test('every published screen and catalogue dialog loads the router and has an al
   for (const path of catalogue.lessons) check(path + '#slides');
   assert.equal(catalogue.shoot.length, 1);
   assert.deepEqual(catalogue.match, catalogue.shoot);
+  assert.deepEqual(catalogue.test, catalogue.shoot);
+  const written = catalogue.test[0] + '#test';
+  assert.equal(routes.diagnosticRoute(new URL(written, origin)), written);
+  check(written);
+  assert.equal(allowedRoute(catalogue.lessons.find(p => p !== catalogue.test[0]) + '#test'), false);
   assert.deepEqual(catalogue.quiz, catalogue.shoot);
   const quiz = catalogue.quiz[0] + '#quiz';
   assert.equal(routes.diagnosticRoute(new URL(quiz, origin)), quiz);
@@ -156,4 +161,32 @@ test('navigation replays modal state, reports safe codes once per screen, and st
   location.hash = '';
   open();
   assert.equal(location.hash, '');
+});
+
+test('active CSRevision tabs signal each other without sharing the page address or account', () => {
+  const posts = [], handlers = {};
+  class Channel {
+    postMessage(value) { posts.push(value); }
+    addEventListener(name,fn) { handlers[name]=fn; }
+  }
+  let focused=false, changes=0;
+  const document = {documentElement:{hasAttribute:()=>false},hidden:false,hasFocus:()=>focused};
+  const window = {addEventListener:(key,fn)=>{handlers[key]=fn;}};
+  window.top=window;
+  vm.runInNewContext(read('assets/routes.js'),{
+    window,document,location:new URL('/account.html',origin),URL,URLSearchParams,
+    BroadcastChannel:Channel,setTimeout:fn=>fn()
+  });
+  window.CSRRoutes.onOtherPage(()=>changes++);
+  handlers.focus();
+  focused=true;
+  document.hidden=true;
+  handlers.focus();
+  assert.deepEqual(posts,[]);
+  document.hidden=false;
+  handlers.focus();
+  assert.deepEqual(posts,[null]);
+  assert.equal(changes,0);
+  handlers.message();
+  assert.equal(changes,1);
 });

@@ -1,10 +1,11 @@
 import { Problem } from './accounts.mjs';
+import { testPaths } from './written-test.mjs';
 import { catalogue } from './routes.generated.mjs';
 
 // The history API never accepts arbitrary paths, stack traces, form fields,
 // referrers or identifiers for a different account.
 const failureCodes = new Set([
-  'SCRIPT_LOAD', 'STYLE_LOAD', 'IMAGE_LOAD', 'FRAME_LOAD', 'SCRIPT_ERROR', 'PROMISE_ERROR',
+  'MARKING_UNAVAILABLE', 'MARKING_LIMIT', 'TEST_CHANGED', 'SCRIPT_LOAD', 'STYLE_LOAD', 'IMAGE_LOAD', 'FRAME_LOAD', 'SCRIPT_ERROR', 'PROMISE_ERROR',
   'HTTP_404', 'HTTP_ERROR', 'NETWORK', 'TIMEOUT', 'INVALID_RESPONSE', 'COURSE_LOAD', 'SLIDE_LOAD',
   'CLIPBOARD', 'TUTOR_AUDIO', 'SESSION_COOKIE', 'UNKNOWN_ROUTE',
   'VERIFICATION_REQUIRED', 'INVALID_VERIFICATION', 'CAPTCHA_FAILED', 'INVALID_RESET', 'LOGIN_LOCKED', 'RESET_DELIVERY_FAILED',
@@ -14,6 +15,7 @@ const failureCodes = new Set([
   'NO_STUDENT', 'INVALID_CODE', 'EMAIL_TAKEN', 'UNAVAILABLE', 'SIGNED_OUT', 'NOT_FOUND', 'METHOD'
 ]);
 const features = new Set([
+  ...testPaths,
   'page', 'script', 'style', 'image', 'slides', 'tutorial', 'course', 'clipboard', 'account',
   '/activities/shoot/complete', '/activities/mix-match/complete', '/activities/crossword/complete', '/activities/wordsearch/complete', '/activities/quiz/complete', '/history/list', '/session', '/logout', '/login', '/login/salt', '/register', '/email/request', '/email/verify', '/password/forgot', '/password/reset', '/classes', '/classes/join',
   '/classes/cards', '/classes/code', '/classes/add', '/classes/members', '/classes/markbook',
@@ -42,6 +44,7 @@ export function allowedRoute(value) {
     if (name === 'mix-match') return catalogue.match.includes(pathname);
     if (name === 'crossword') return catalogue.crossword.includes(pathname);
     if (name === 'wordsearch') return catalogue.wordsearch.includes(pathname);
+    if (name === 'test') return catalogue.test.includes(pathname);
     if (name === 'quiz') return catalogue.quiz.includes(pathname);
     if (name === 'keywords') return catalogue.keywords.includes(pathname);
     return screens[pathname]?.includes(name) === true;

@@ -190,17 +190,20 @@ def activity_menu_page(html, games=None):
     activities = [
         ("slides", "Slides", "Review the lesson.", "yellow"),
         ("quiz", "Quiz", "Try 10 mixed questions." if games else "Choose the correct answer.", "lime"),
-        ("test", "Test", "Check what you’ve learnt.", "teal"),
+        ("test", "Test", "Written questions set by your teacher." if games else "Check what you’ve learnt.", "teal"),
         ("crossword", "Crossword", "Solve clues to find the keywords.", "blue"),
         ("match", "Mix and Match", "Flip cards to match keywords to definitions.", "orange"),
         ("target", "Shoot the answer", "Shoot the bird carrying the correct answer." if games else "Hit the target with the correct answer.", "pink"),
         ("wordsearch", "Wordsearch", "Read the description and find the keyword.", "sky"),
     ]
     for icon, title, description, colour in activities:
-        live = icon == "slides" or (games and icon in ("quiz", "crossword", "match", "target", "wordsearch"))
+        live = icon == "slides" or (games and icon in ("quiz", "test", "crossword", "match", "target", "wordsearch"))
         attributes = (f' class="topic-point lesson-launch activity-card activity-{colour}"{source_attr}'
                       ' aria-label="Open lesson slides" aria-haspopup="dialog" aria-controls="lesson-modal"'
                       if live else f' class="activity-card activity-{colour}" disabled')
+        if games and icon == "test":
+            attributes = (' class="test-launch activity-card activity-teal" aria-label="Test"'
+                          ' aria-haspopup="dialog" aria-controls="written-test"')
         if games and icon == "quiz":
             attributes = (' class="quiz-launch activity-card activity-lime" aria-label="Quiz"'
                           ' aria-haspopup="dialog" aria-controls="quiz-game"')
@@ -238,7 +241,7 @@ def activity_menu_page(html, games=None):
     else:
         html = html.replace('  <script src="../../assets/concept-viewport.js?v=1" defer></script>\n', '', 1)
     if games:
-        html = re.sub(r'assets/routes\.js\?v=\d+', 'assets/routes.js?v=6', html)
+        html = re.sub(r'assets/routes\.js\?v=\d+', 'assets/routes.js?v=7', html)
         if 'assets/game-celebration.css' not in html:
             html = html.replace('</head>', '  <link rel="stylesheet" href="../../assets/game-celebration.css?v=1">\n</head>', 1)
         if 'assets/shoot-game.mjs' not in html:
@@ -258,6 +261,12 @@ def activity_menu_page(html, games=None):
         html = re.sub(r'(assets/match-game\.mjs)\?v=\d+', r'\1?v=2', html)
         if 'id="match-game"' not in html:
             html = html.replace('</body>', '  <dialog id="match-game" aria-labelledby="match-title"></dialog>\n</body>', 1)
+        if 'assets/written-test.mjs' not in html:
+            html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/written-test.css?v=1">
+  <script type="module" src="../../assets/written-test.mjs?v=1"></script>
+</head>''', 1)
+        if 'id="written-test"' not in html:
+            html = html.replace('</body>', '  <dialog id="written-test" aria-labelledby="wt-title"></dialog>\n</body>', 1)
         if 'assets/quiz-game.mjs' not in html:
             html = html.replace('</head>', '''  <link rel="stylesheet" href="../../assets/quiz-game.css?v=1">
   <script type="module" src="../../assets/quiz-game.mjs?v=1"></script>
@@ -449,6 +458,7 @@ def site_files():
         'match': ['/' + EXISTING_TOPIC],
         'crossword': ['/' + EXISTING_TOPIC],
         'wordsearch': ['/' + EXISTING_TOPIC],
+        'test': ['/' + EXISTING_TOPIC],
         'quiz': ['/' + EXISTING_TOPIC],
         'keywords': sorted('/' + path for path, html in pages.items() if 'class="keywords-button"' in html),
         'units': [len(unit['topics']) for unit in units],

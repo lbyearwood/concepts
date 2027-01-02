@@ -4,7 +4,7 @@
   // Private selections stay in fragments. The diagnostics endpoint receives only
   // the screen name, never the class or student IDs, arbitrary queries or anchors.
   const queryKeys = ['level', 'category', 'problem', 'view', 'step', 'line', 'check', 'unit', 'topic', 'activity'];
-  const screens = new Set(['slides', 'keywords', 'shoot-the-answer', 'mix-match', 'crossword', 'wordsearch', 'quiz', 'edit', 'delete', 'password', 'code', 'about', 'how-it-helps', 'your-revision']);
+  const screens = new Set(['slides', 'keywords', 'shoot-the-answer', 'mix-match', 'crossword', 'wordsearch', 'quiz', 'test', 'edit', 'delete', 'password', 'code', 'about', 'how-it-helps', 'your-revision']);
   const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/;
   function privateView(hash) {
     const [, group, type, pupil, action] = hash.split('/');
@@ -141,7 +141,16 @@
       throw error;
     }
   }
-  window.CSRRoutes = { loadCourse, read, write, privateView, resultView, dialog, identify, failure, route, visit: () => visit,
+  // Edge can keep two pages visible (for example in a split view). Signal
+  // focus moving to another top-level CSRevision page without sharing its
+  // address, identity, answers or any persistent browser data.
+  const pages = typeof BroadcastChannel === 'function' ? new BroadcastChannel('csrevision-active-page') : null;
+  function announceFocus() {
+    if (window.top === window && !document.hidden && document.hasFocus()) pages?.postMessage(null);
+  }
+  window.addEventListener('focus', announceFocus);
+  window.addEventListener('pageshow', announceFocus);
+  window.CSRRoutes = { onOtherPage: callback => pages?.addEventListener('message',callback), loadCourse, read, write, privateView, resultView, dialog, identify, failure, route, visit: () => visit,
     listen: listener => listeners.add(listener) };
   window.addEventListener('popstate', restore);
   window.addEventListener('pageshow', event => {

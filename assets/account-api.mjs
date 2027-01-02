@@ -47,7 +47,7 @@ export async function api(path, data) {
     if (at && post && !['/login', '/register', '/login/salt', '/password/forgot', '/password/reset', '/email/request', '/email/verify'].includes(path)) headers['X-CSR-Screen'] = at;
     response = await fetch(base + path, {
       credentials: 'include', method: post ? 'POST' : 'GET', cache: 'no-store',
-      referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(15000),
+      keepalive: path === '/tests/void', referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(path === '/tests/approve' ? 55000 : 15000),
       ...(post && { headers, body: JSON.stringify(data) })
     });
     result = await response.json();

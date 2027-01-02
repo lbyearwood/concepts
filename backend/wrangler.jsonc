@@ -13,6 +13,7 @@
   "preview_urls": false,
   "routes": [{ "pattern": "api.csrevision.org.uk", "custom_domain": true }],
   "observability": { "enabled": false },
+  "ai": { "binding": "AI" },
   "secrets": { "required": ["ACCOUNT_PEPPER", "CLASS_CODE_KEY", "TURNSTILE_SECRET"] },
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["no-reply@csrevision.uk"] }],
   "d1_databases": [

@@ -26,6 +26,7 @@ function fixture(t, beforeVerification) {
   beforeVerification?.(sql);
   sql.exec(readFileSync(new URL('../backend/migrations/0007_student_verification.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../backend/migrations/0008_wordsearch.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../backend/migrations/0009_written_tests.sql', import.meta.url), 'utf8'));
   const sent = [];
   const pending = [];
   const ctx = { waitUntil: job => pending.push(job) };
@@ -65,7 +66,7 @@ function fixture(t, beforeVerification) {
     }
   };
   const allow = { limit: () => ({ success: true }) };
-  const env = { DB, ACCOUNT_PEPPER: 'local-only'.repeat(6), CLASS_CODE_KEY: 'af'.repeat(32),
+  const env = { DB, AI:{run(){throw Error('Unexpected inference');}}, ACCOUNT_PEPPER: 'local-only'.repeat(6), CLASS_CODE_KEY: 'af'.repeat(32),
     EMAIL: { send: async message => sent.push(message) }, TURNSTILE_SECRET: 'fixture-only',
     NETWORK_LIMIT: allow, ACCOUNT_LIMIT: allow };
   async function call(path, body, cookie = '', options = {}) {
@@ -1364,4 +1365,181 @@ test('Wordsearch migration retains prior marks, constraints and membership delet
   assert.throws(()=>sql.exec('UPDATE activity_results SET score=9'));
   sql.exec('DELETE FROM memberships');
   assert.deepEqual(all(),[]);
+});
+
+async function writtenClass(t) {
+  const {call,teacher,sql,env} = fixture(t);
+  const owner = await teacher();
+  const outsider = await teacher('second@example.test');
+  const group = (await call('/classes',{name:'Topic 1.1'},owner)).body;
+  const extra = (await call('/classes',{name:'Another class'},outsider)).body;
+  const student = await call('/register',{...post,code:group.code});
+  const peer = await call('/register',{...post,email:'peer@example.test',code:group.code});
+  await call('/classes/join',{code:extra.code},student.cookie);
+  async function client(cookie) {
+    const visit = (await call('/session',null,cookie)).headers.get('X-CSR-Visit');
+    return (action,fields={}) => call('/tests/'+action,{visit,...fields},cookie);
+  }
+  const [teach,pupil,other,second] = await Promise.all([owner,student.cookie,outsider,peer.cookie].map(client));
+  const classId = group.id;
+  const set = () => teach('assign',{classId,student:null});
+  const profile = async () => (await call('/session',null,student.cookie)).body.account;
+  const results = async () => (await call('/students/results',null,student.cookie)).body.results;
+  return {call,teach,pupil,other,second,set,profile,results,classId,sql,env};
+}
+
+test('written Test is private until assigned, with a single shuffled paper for each student',async t => {
+  const {call,pupil,second,teach,other,set,classId,sql} = await writtenClass(t);
+  assert.equal((await call('/tests/status',{})).status,401);
+  assert.deepEqual((await pupil('status')).body.tests,[]);
+  assert.equal((await pupil('assign',{classId,student:null})).status,403);
+  assert.equal((await pupil('status',{visit:'stale'})).status,401);
+  assert.equal((await other('assign',{classId,student:null})).status,403);
+  const assigned = await set();
+  assert.equal(assigned.status,200);
+  assert.equal(assigned.body.students.length,2);
+  assert.ok(assigned.body.students.every(row => row.status==='ready' && !row.plan));
+  assert.equal((await set()).status,409);
+  const [paper] = (await pupil('status')).body.tests;
+  assert.equal(paper.position,0);
+  assert.deepEqual(Object.keys(paper).sort(),['id','name','position','score','status']);
+  const key = {id:paper.id,position:0,ticket:crypto.randomUUID()};
+  assert.equal((await second('open',key)).status,403);
+  assert.equal((await teach('open',key)).status,403);
+  assert.equal((await pupil('answer',{...key,answer:'x'})).status,409);
+  assert.equal((await pupil('open',{...key,position:1})).status,409);
+  assert.equal((await teach('approve',key)).status,409);
+  const started = await pupil('open',key);
+  assert.equal(started.body.question.marks,3);
+  assert.equal(started.body.count,4);
+  assert.equal(started.body.voided,false);
+  assert.deepEqual((await pupil('open',key)).body,started.body);
+  assert.doesNotMatch(JSON.stringify(started.body),/criteria|plan|proposed|answers|rubric/);
+  assert.equal((await pupil('answer',{...key,answer:' '})).status,400);
+  assert.equal((await pupil('answer',{...key,answer:'a'.repeat(701)})).status,400);
+  const rows = sql.prepare('SELECT plan FROM written_tests').all();
+  assert.equal(rows.length,2);
+  assert.notEqual(rows[0].plan,rows[1].plan);
+  assert.equal((await pupil('open',{...key,ticket:crypto.randomUUID()})).body.voided,true);
+  assert.equal((await pupil('answer',{...key,answer:'stale'})).status,409);
+});
+
+test('written Test locks responses and voids, then one approval marks and notifies only the assigned student',async t => {
+  const {teach,other,pupil,second,set,classId,profile,results,sql,env} = await writtenClass(t);
+  await set();
+  const {id} = (await pupil('status')).body.tests[0];
+  const {student} = (await teach('status',{classId})).body.students.find(s=>s.id===id);
+  for (let position=0;position<4;position++) {
+    const key = {id,position,ticket:crypto.randomUUID()};
+    assert.equal((await pupil('open',key)).status,200);
+    if (position===1) {
+      assert.equal((await pupil('void',key)).status,200);
+      assert.equal((await pupil('void',key)).status,200);
+      assert.equal((await pupil('open',key)).body.voided,true);
+      assert.equal((await teach('status',{classId})).body.students.find(s=>s.id===id).alerts,1);
+    }
+    const fields = {...key,answer:'This is my written answer.',score:12,voided:false};
+    const response = await pupil('answer',fields);
+    assert.equal(response.status,200);
+    assert.equal(response.body.done,position===3);
+    assert.equal((await pupil('answer',fields)).status,409);
+    assert.equal((await pupil('void',key)).status,409);
+  }
+  assert.equal((await pupil('open',{id,position:4,ticket:crypto.randomUUID()})).status,409);
+  assert.equal((await pupil('script',{id})).status,403);
+  assert.equal((await pupil('approve',{id})).status,403);
+  assert.equal((await other('script',{id})).status,403);
+  assert.equal((await other('approve',{id})).status,403);
+  assert.equal((await teach('release',{id})).status,404);
+  assert.equal((await teach('script',{id})).body.points,null);
+  assert.equal(sql.prepare('SELECT awarded FROM written_tests WHERE id=?').get(id).awarded,null);
+  assert.equal((await pupil('status')).body.tests[0].status,'submitted');
+  assert.equal((await profile()).testMessages,undefined);
+  assert.deepEqual(await results(),[]);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM test_ai_budget').get().n,0);
+  let calls = 0;
+  env.AI = { async run(model,input) {
+    calls++;
+    assert.match(model,/^@cf\/meta\/llama-3\.3-/);
+    assert.doesNotMatch(JSON.stringify(input),/Asha|Stone|example\.test|Topic 1\.1|q2a/);
+    assert.deepEqual((await teach('approve',{id})).status,409);
+    const keys = input.response_format.json_schema.required;
+    assert.equal(keys.length,9);
+    return {response:Object.fromEntries(keys.map(key=>[key,true]))};
+  }};
+  assert.deepEqual((await teach('approve',{id,score:12})).body,{released:true,score:9});
+  assert.equal((await teach('approve',{id})).status,409);
+  assert.equal(calls,1);
+  const marked = (await teach('script',{id})).body;
+  assert.equal(marked.status,'marked');
+  assert.equal(marked.paper[1].answer,'');
+  assert.deepEqual(marked.points[1],[false,false,false]);
+  assert.equal(sql.prepare('SELECT calls FROM test_ai_budget').get().calls,1);
+  assert.deepEqual(await results(),[{topic:'1.1',activity:'test',score:9,total:12}]);
+  assert.equal(sql.prepare("SELECT class_id FROM activity_results WHERE activity='test'").get().class_id,classId);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM activity_results WHERE activity='test'").get().n,1);
+  assert.equal((await profile()).testMessages[0].score,9);
+  assert.equal((await second('status')).body.tests[0].score,null);
+  assert.equal((await pupil('open',{id,position:0,ticket:crypto.randomUUID()})).status,409);
+  assert.equal((await set()).status,409);
+  const reissue = {classId,student,previous:id};
+  assert.equal((await teach('assign',reissue)).status,200);
+  assert.equal((await teach('assign',reissue)).status,409);
+  assert.equal((await pupil('status')).body.tests.length,1);
+  assert.notEqual((await pupil('status')).body.tests[0].id,id);
+  assert.equal((await results())[0].score,9);
+  sql.prepare('DELETE FROM classes WHERE id=?').run(classId);
+  assert.equal((await profile()).testMessages,undefined);
+  assert.deepEqual(await results(),[]);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM written_tests').get().n,0);
+});
+
+test('a lost background void is carried by Next, including a void on the final question',async t => {
+  const {teach,pupil,set,classId} = await writtenClass(t);
+  const student = (await teach('status',{classId})).body.students[0].student;
+  await teach('assign',{classId,student});
+  await set();
+  const {id} = (await pupil('status')).body.tests[0];
+  for (let position=0;position<4;position++) {
+    const key = {id,position,ticket:crypto.randomUUID()};
+    await pupil('open',key);
+    assert.equal((await pupil('answer',{...key,voided:true,answer:'ignored'})).status,200);
+  }
+  assert.equal((await teach('approve',{id})).body.score,0);
+  const {points} = (await teach('script',{id})).body;
+  assert.deepEqual(points.flat(),Array(12).fill(false));
+  assert.equal((await teach('approve',{id})).status,409);
+});
+
+test('missing AI, incomplete responses and the daily cap keep submissions pending without notices or guessed marks', async t => {
+  const {teach,pupil,set,env,sql,profile,results} = await writtenClass(t);
+  await set();
+  const {id} = (await pupil('status')).body.tests[0];
+  for (let position=0;position<4;position++) {
+    const key = {id,position,ticket:crypto.randomUUID()};
+    await pupil('open',key);
+    await pupil('answer',{...key,answer:'A written answer'});
+  }
+  env.AI = null;
+  assert.equal((await teach('approve',{id})).status,503);
+  let calls = 0;
+  env.AI = {async run() { calls++; return {response:{q1a:true}}; }};
+  assert.equal((await teach('approve',{id})).body.error,'marking_unavailable');
+  env.AI.run = async () => { calls++; throw new Error('sensitive test data'); };
+  assert.equal((await teach('approve',{id})).body.error,'marking_unavailable');
+  sql.exec('UPDATE test_ai_budget SET calls=35');
+  assert.equal((await teach('approve',{id})).body.error,'marking_limit');
+  sql.exec('UPDATE test_ai_budget SET calls=3, reserved=8500');
+  assert.equal((await teach('approve',{id})).status,429);
+  assert.equal(calls,2);
+  assert.equal((await pupil('status')).body.tests[0].status,'submitted');
+  assert.deepEqual(await results(),[]);
+  assert.equal((await profile()).testMessages,undefined);
+  sql.exec("UPDATE test_ai_budget SET day=date('now','-1 day')");
+  env.AI.run = async (_,input) => ({response:JSON.stringify(Object.fromEntries(
+    input.response_format.json_schema.required.map(key => [key,key.endsWith('a')])
+  ))});
+  assert.equal((await teach('approve',{id})).body.score,4);
+  assert.equal((await profile()).testMessages[0].score,4);
+  assert.equal(sql.prepare("SELECT calls FROM test_ai_budget WHERE day=date('now')").get().calls,1);
 });
