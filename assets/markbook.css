@@ -1801,7 +1801,7 @@ body > svg {
     max-width: 42vw;
   }
 }
-@media (max-width: 375px) {
+@media (max-width: 440px) {
   .brand a svg {
     display: none;
   }
@@ -1819,19 +1819,22 @@ body > svg {
   }
 }
 
-.private header .account-menu { margin-left: auto; }
+header .account-menu { margin-left: auto; }
 @media (max-width: 1180px) {
   header { column-gap: 10px; }
 }
 @media (max-width: 440px) {
   header { column-gap: 6px; }
-  header .switch { white-space: normal; line-height: 1.15; }
+  header .switch { max-width: 80px; white-space: normal; line-height: 1.15; }
   header .swatch { flex-shrink: 0; }
 }
-@media (max-width: 340px) {
-  header .switch { max-width: 84px; }
+@media (max-width: 360px) {
+  header { column-gap: 4px; }
+  header .brand { gap: 4px; }
+  header .brand img { width: 34px; }
+  header .brand h1 { font-size: 16px; padding-left: 4px; }
+  header .switch { flex-direction: column; white-space: nowrap; }
 }
 @media (max-height: 480px) {
   header .tools { order: 0; }
-  header .account-menu { margin-left: auto; }
 }

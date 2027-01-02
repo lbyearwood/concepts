@@ -126,3 +126,15 @@
   .home-support h2 { font-size:34px; }
   .home-footer nav { gap:17px; }
 }
+
+@media (min-width:801px) and (max-width:980px) {
+  .marketing-home .home-header-inner { gap:16px; }
+  .marketing-home .home-navigation { gap:18px; }
+  .marketing-home .home-navigation a, .marketing-home .home-header-revise { font-size:16px; }
+  .marketing-home .home-header-actions { gap:10px; }
+  .marketing-home .home-brand img { width:115px; }
+}
+@media (max-width:360px) {
+  .marketing-home .home-header-revise { padding-inline:9px; }
+  .marketing-home .home-header-inner { gap:6px; }
+}

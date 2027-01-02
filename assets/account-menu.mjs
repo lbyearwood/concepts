@@ -1,6 +1,93 @@
 import { api } from './account-api.mjs?v=3';
 import { sessionChanged } from './account-session.mjs?v=1';
 
+// The teacher bell follows the account icon on every page. Only the inbox
+// subscribes to the full list. Other headers receive a single unread count.
+function teacherBell(href) {
+  const bell = document.createElement('a');
+  bell.id = 'message-bell';
+  bell.href = href;
+  bell.hidden = true;
+  bell.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 10a6.5 6.5 0 0 0-13 0c0 5-2.5 5-2.5 7h18c0-2-2.5-2-2.5-7Z"/><path d="M10 20a2.4 2.4 0 0 0 4 0M12 2v1.5"/></svg>';
+  const badge = document.createElement('span');
+  badge.setAttribute('aria-hidden','true');
+  bell.append(badge);
+  const status = document.createElement('span');
+  status.id = 'bell-status';
+  status.setAttribute('role','status');
+  let timer, inbox, paused = false, generation = 0;
+  function count(n) {
+    const label = n ? 'Messages, ' + n + (n === 1 ? ' unread test' : ' unread tests') : 'Messages, no unread tests';
+    if (bell.title === label) return;
+    bell.title = label;
+    bell.setAttribute('aria-label',label);
+    badge.hidden = !n;
+    badge.textContent = n > 99 ? '99+' : String(n);
+    bell.classList.toggle('unread',n > 0);
+    status.textContent = bell.hidden ? '' : label;
+  }
+  function cancel() {
+    generation++;
+    clearTimeout(timer);
+  }
+  function schedule(delay = 0) {
+    cancel();
+    if (!bell.hidden && !document.hidden && !paused) timer = setTimeout(refresh,delay);
+  }
+  async function refresh() {
+    const here = generation;
+    const routes = window.CSRRoutes;
+    try {
+      const visit = routes.visit();
+      if (!visit) return;
+      const data = await api('/tests/messages',{visit,summary:!inbox});
+      if (here !== generation || visit !== routes.visit()) return;
+      count(data.unread);
+      inbox?.(data.messages);
+    } catch (error) {
+      if (here !== generation) return;
+      if (error.message === 'signed_out' || error.message === 'forbidden') {
+        update(false);
+        location.reload();
+        return;
+      }
+      inbox?.(null);
+    } finally {
+      if (here === generation) schedule(30000);
+    }
+  }
+  function update(teacher) {
+    if (teacher === !bell.hidden) return;
+    bell.hidden = !teacher;
+    inbox = null;
+    paused = false;
+    bell.title = 'Messages';
+    bell.setAttribute('aria-label','Open messages');
+    bell.classList.remove('unread');
+    badge.hidden = true;
+    badge.textContent = status.textContent = '';
+    schedule();
+  }
+  document.addEventListener('visibilitychange',() => schedule());
+  window.addEventListener('pagehide',() => update(false));
+  // A teacher can also open a script from the class register on a lesson.
+  document.addEventListener('close',event => {
+    if (event.target.id === 'written-test' && !inbox) schedule();
+  },true);
+  return {
+    bell, status, update,
+    watch(render) {
+      inbox = render;
+      paused = false;
+      schedule();
+    },
+    pause() {
+      paused = true;
+      cancel();
+    }
+  };
+}
+
 // The sign-in link always points to the site root, even on nested revision pages.
 export function pageAccount(anchor, afterSignOut) {
   const menu = accountMenu(anchor, async () => {
@@ -55,7 +142,8 @@ export function accountMenu(anchor, signOut, goToAccount) {
   error.setAttribute('role', 'alert');
   error.hidden = true;
   list.append(link, results, messages, visits, revise, home, out, error);
-  wrapper.append(anchor, trigger, list);
+  const notifications = teacherBell(messages.href);
+  wrapper.append(notifications.bell, notifications.status, anchor, trigger, list);
 
   function close() {
     list.hidden = true;
@@ -104,13 +192,14 @@ export function accountMenu(anchor, signOut, goToAccount) {
     } finally { out.disabled = false; }
   });
   return {
-    wrapper, close,
+    wrapper, close, notifications,
     update(user) {
       close();
       anchor.hidden = !!user;
       trigger.hidden = !user;
       results.hidden = !user || !!user.teacher;
       messages.hidden = !user?.teacher;
+      notifications.update(!!user?.teacher);
       link.href = new URL(user?.teacher ? 'dashboard.html' : 'account.html', anchor.href).href;
       link.textContent = user?.teacher ? 'Dashboard' : 'My account';
     }

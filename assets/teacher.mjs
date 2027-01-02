@@ -1,6 +1,6 @@
 import { api } from './account-api.mjs?v=3';
 import { studentEditor } from './student-editor.mjs?v=2';
-import { teacherMessages } from './teacher-messages.mjs?v=1';
+import { teacherMessages } from './teacher-messages.mjs?v=2';
 
 const routes = window.CSRRoutes;
 const get = id => document.getElementById(id);
@@ -14,9 +14,9 @@ const add = get('add-student');
 const tabs = [...root.querySelectorAll('[data-view]')];
 const formatCode = code => code.match(/.{1,4}/g).join('-');
 
-export function teacherDashboard({ run, feedback, logout }) {
+export function teacherDashboard({ run, feedback, logout, notifications }) {
   const editor = studentEditor({ run, feedback, loadMembers });
-  const inbox = teacherMessages();
+  const inbox = teacherMessages(notifications);
   let view = 'dashboard';
   let groups = [];
   const dialog = get('class-dialog');

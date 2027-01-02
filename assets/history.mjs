@@ -1,5 +1,5 @@
 import { api } from './account-api.mjs?v=3';
-import { pageAccount } from './account-menu.mjs?v=6';
+import { pageAccount } from './account-menu.mjs?v=7';
 import { onSessionChange } from './account-session.mjs?v=1';
 
 const get = id => document.getElementById(id);

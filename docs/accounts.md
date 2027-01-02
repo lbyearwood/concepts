@@ -197,11 +197,13 @@ question ticket. These signals can also result from minimising the browser.
 They do not establish intent. The teacher sees flags on refreshing the list.
 
 [Messages](https://csrevision.org.uk/messages.html) is available in teacher navigation
-and the account menu. On the teacher dashboard, class screens and Messages, the
-bell turns red and counts unread completed tests. These screens check on entry,
-when the tab becomes visible and every 30 seconds while visible outside a review.
-Other teacher screens request just the count. The inbox lists the newest
-submissions first. Ready and in-progress attempts stay out of the list.
+and the account menu. The shared teacher account control includes a bell on
+the homepage, revision pages, dashboard, class screens, markbook and history.
+It turns red and counts unread completed tests. The header checks on entry,
+when the tab becomes visible and every 30 seconds while visible. Outside
+Messages the header requests only the count. Opening a paper from Messages
+pauses checks until the review closes. The inbox lists the newest submissions
+first. Ready and in-progress attempts stay out of the list.
 
 The Worker checks the current visit and the owner of each active class.
 The list contains the name, class, topic, submission time, review ID and status.

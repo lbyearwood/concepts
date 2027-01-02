@@ -1,4 +1,4 @@
-import { pageAccount } from './account-menu.mjs?v=6';
+import { pageAccount } from './account-menu.mjs?v=7';
 import { onSessionChange } from './account-session.mjs?v=1';
 import { api } from './account-api.mjs?v=3';
 import { activities, AVG, COUNT, topicScores, result, band } from './markbook-results.mjs?v=3';
@@ -214,7 +214,10 @@ async function load() {
   } catch (error) {
     if (id !== attempt) return;
     clearPrivateResults();
-    menu.update(error.message === 'forbidden' ? { teacher: true } : null);
+    // The student-only response lacks a visit ID when a teacher opens this link.
+    const session = error.message === 'forbidden' ? await api('/session').catch(() => null) : null;
+    if (id !== attempt) return;
+    menu.update(session?.account);
     if (error.message === 'signed_out') setMessage('Sign in to see your results.', 'Go to sign in');
     else if (error.message === 'forbidden')
       setMessage('Teachers can view results in the markbook.', 'Open markbook', 'markbook.html');

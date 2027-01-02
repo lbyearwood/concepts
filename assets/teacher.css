@@ -33,20 +33,10 @@
 #new-class { white-space:nowrap; font-size:clamp(17px,1.37vw,22px); }
 #new-class span { font:900 1.25em/1 Arial,sans-serif; }
 #teacher-menu { flex:none; display:flex; align-items:center; gap:12px; }
-#message-bell {
-  display:grid; place-items:center; position:relative; width:48px; height:48px;
-  border:2px solid var(--ink); background:white; color:var(--ink); text-decoration:none;
-}
-#message-bell svg { width:28px; height:28px; }
-#message-bell.unread { color:#ca0a29; }
-#message-bell.unread svg path:first-child { fill:currentColor; }
-#message-bell span {
-  position:absolute; top:-10px; right:-9px; min-width:24px; padding:2px 5px;
-  border:2px solid white; border-radius:20px; background:#ca0a29; color:white;
-  font:800 14px/1.15 Arial,sans-serif; text-align:center;
-}
-#message-bell:is(:hover,:focus-visible) { background:var(--yellow); }
-:is(#message-bell,#submissions a):focus-visible { outline:3px solid var(--blue); outline-offset:3px; }
+#teacher-menu .account-menu { gap:12px; }
+#teacher-menu #message-bell { width:48px; height:48px; border:2px solid var(--ink); }
+#teacher-menu #message-bell span { top:-10px; right:-9px; }
+#submissions a:focus-visible { outline:3px solid var(--blue); outline-offset:3px; }
 #inbox-status:empty { margin:0; }
 #submissions { margin:0; padding:0; list-style:none; display:grid; gap:10px; }
 #submissions a {

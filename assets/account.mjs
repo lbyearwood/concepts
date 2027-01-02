@@ -2,8 +2,8 @@ import { api, newPassword, signInKeys } from './account-api.mjs?v=5';
 import { challengeControl } from './challenge.mjs?v=2';
 
 import { onSessionChange, sessionChanged } from './account-session.mjs?v=1';
-import { accountMenu } from './account-menu.mjs?v=6';
-import { teacherDashboard } from './teacher.mjs?v=5';
+import { accountMenu } from './account-menu.mjs?v=7';
+import { teacherDashboard } from './teacher.mjs?v=6';
 
 const routes = window.CSRRoutes;
 // Only return to a local revision path. Never use a complete external URL.
@@ -22,11 +22,11 @@ const submit = form.querySelector('.login-submit');
 const onward = document.querySelector('.login-continue');
 const headerActions = document.querySelector('.home-header-actions');
 const teacher = get('teacher-panel');
-const dashboard = teacherDashboard({ run, feedback, logout });
 const menu = accountMenu(document.querySelector('.home-account'), logout, () => {
   if (!teacher.hidden) dashboard.home();
   else heading.focus();
 });
+const dashboard = teacherDashboard({ run, feedback, logout, notifications: menu.notifications });
 let registering = false;
 let busy = false;
 let revisit = false;

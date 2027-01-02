@@ -58,7 +58,7 @@ export function shell(html) {
     const name = src.split('/').pop().split('.')[0];
     const module = tag.includes('type="module"');
     const preload = module ? 'rel="modulepreload"' : 'rel="preload" as="script"';
-    const current = src.replace('home-account.mjs?v=5','home-account.mjs?v=8');
+    const current = src.replace('home-account.mjs?v=5','home-account.mjs?v=9');
     const marker = '<link data-start ' + preload + ' href="' + current + '">';
     if (games && name === 'tutorial-typing-sound') {
       lazy.push('<template data-game-shared>',styles.get('game-celebration'),marker,'</template>');

@@ -2,7 +2,7 @@
 .home-account:is(:hover,:focus-visible) { background:var(--yellow, #ffe500); }
 .home-account[aria-current="page"] { outline:2px solid var(--blue); outline-offset:2px; }
 .home-account img { width:34px; height:34px; }
-.account-menu { position:relative; flex:none; z-index:30; }
+.account-menu { display:flex; align-items:center; gap:10px; position:relative; flex:none; z-index:30; }
 .account-menu [hidden] { display:none !important; }
 .account-menu button[aria-expanded="true"] { background:var(--yellow, #ffe500); }
 #account-options { position:absolute; z-index:20; top:calc(100% + 8px); right:0; width:184px; background:#fff; border:2px solid var(--ink); box-shadow:4px 4px 0 var(--ink); color:var(--ink); font:700 17px/1.3 Arial,sans-serif; }
@@ -20,19 +20,44 @@
   #account-options :is(a,button) { min-height:40px; padding-block:7px; }
 }
 
+
+/* Keep the teacher's alert beside the account button, outside its dropdown. */
+#message-bell {
+  position:relative; place-items:center; flex:none; width:44px; height:44px;
+  box-sizing:border-box; background:white; color:var(--ink,#101223); text-decoration:none;
+}
+#message-bell:not([hidden]) { display:grid; }
+#message-bell svg {
+  display:block; width:28px; height:28px; fill:none; stroke:currentColor;
+  stroke-width:2; stroke-linejoin:round; stroke-linecap:round;
+}
+#message-bell.unread { color:#ca0a29; }
+#message-bell.unread svg path:first-child { fill:currentColor; }
+#message-bell span {
+  position:absolute; top:-5px; right:-6px; min-width:24px; box-sizing:border-box; padding:2px 5px;
+  border:2px solid white; border-radius:20px; background:#ca0a29; color:white;
+  font:800 14px/1.15 Arial,sans-serif; text-align:center;
+}
+#message-bell:is(:hover,:focus-visible) { background:var(--yellow,#ffe500); }
+#bell-status { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.has-sidebar:has(#message-bell:not([hidden])) { --account-clearance:114px; }
+@media (max-width:440px) {
+  .account-menu { gap:6px; }
+}
+
 /* The account control sits alongside the page title, outside the scrolling navigation. */
 .revision-account { position:absolute; z-index:211; top:20px; right:24px; }
 .course-topic-page .revision-account { right:max(28px, calc((100% - var(--sidebar-width) - 1200px) / 2 + 28px)); }
 .resource-hub-page .revision-account { top:36px; right:max(32px, calc((100% - var(--sidebar-width) - 1180px) / 2)); }
 .concept-demo:not(.course-topic-page) .revision-account { top:16px; right:20px; }
-.has-sidebar .title-row, .problems-app .problems-heading { margin-right:60px; }
-.course-hub > :is(h1, .eyebrow) { padding-right:60px; }
+.has-sidebar .title-row, .problems-app .problems-heading { margin-right:var(--account-clearance,60px); }
+.course-hub > :is(h1, .eyebrow) { padding-right:var(--account-clearance,60px); }
 @media (max-width:1024px), (max-width:1366px) and (hover:none) and (pointer:coarse) {
   .navigation-ready .has-sidebar .revision-account {
     position:fixed; top:calc(9px + env(safe-area-inset-top, 0px));
     right:max(16px, env(safe-area-inset-right, 0px));
   }
-  .navigation-ready .site-mobile-header .sidebar-toggle { margin-right:56px; }
+  .navigation-ready .site-mobile-header .sidebar-toggle { margin-right:var(--account-clearance,56px); }
   .navigation-ready .has-sidebar .title-row, .navigation-ready .problems-app .problems-heading { margin-right:0; }
   .navigation-ready .course-hub > :is(h1, .eyebrow) { padding-right:0; }
   .site-nav-open .revision-account { visibility:hidden; }

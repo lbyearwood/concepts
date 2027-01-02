@@ -1,6 +1,6 @@
 import { api } from './account-api.mjs?v=3';
 import { onSessionChange } from './account-session.mjs?v=1';
-import { pageAccount } from './account-menu.mjs?v=6';
+import { pageAccount } from './account-menu.mjs?v=7';
 
 const anchor = document.querySelector('.home-account');
 const inRevision = !!anchor.closest('.revision-account');
@@ -35,8 +35,8 @@ onSessionChange(() => {
   menu.update(null);
   refresh();
 });
-// The Worker already checked this document's session. A menu needs only
-// the role, not the full profile, classes, messages or a second D1 request.
+// Reuse the role checked for this protected page. Only teacher headers
+// request the unread count. No extra profile request is needed here.
 const role = anchor.closest('.revision-account')?.dataset.role;
 if (role === 'student' || role === 'teacher') update({teacher:role === 'teacher'});
 else refresh();

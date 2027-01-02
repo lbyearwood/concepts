@@ -95,7 +95,9 @@ class HomepageTests(unittest.TestCase):
         self.assertEqual([a['data-view'] for t, a in tags if t == 'button' and 'data-view' in a],
                          ['dashboard', 'messages', 'classes', 'students'])
         self.assertIn('hidden', next(a for _, a in tags if a.get('id') == 'teacher-panel'))
-        for name in ['teacher-menu', 'message-bell', 'messages-view', 'submissions', 'class-cards', 'class-picker', 'class-members']:
+        # The shared account control inserts the only bell after teacher sign-in.
+        self.assertNotIn('id="message-bell"', account)
+        for name in ['teacher-menu', 'messages-view', 'submissions', 'class-cards', 'class-picker', 'class-members']:
             self.assertEqual(sum(a.get('id') == name for _, a in tags), 1)
 
     def test_account_pages_preload_their_actual_module_dependencies(self):
