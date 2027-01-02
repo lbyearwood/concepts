@@ -1167,6 +1167,14 @@ test('revision content requires a live student or teacher session on an allowed 
   assert.equal(reads, paths.length + 1);
 });
 
+// In-memory requests can finish in the same millisecond on fast runners.
+// Give distinct attempts distinct timestamps without sleeping or relaxing the SQL guard.
+function completionClock(t) {
+  let time = Date.now();
+  t.mock.method(Date, 'now', () => time);
+  return () => { time += 1000; };
+}
+
 test('Shoot the answer marks only a full 1.1 round for the same enrolled student and visit', async t => {
   const { call, teacher } = fixture(t);
   const owner = await teacher();
@@ -1186,6 +1194,7 @@ test('Shoot the answer marks only a full 1.1 round for the same enrolled student
   assert.equal((await submit({ visit, answers, score:10 })).status, 400);
   assert.equal((await submit({ visit, answers:answers.slice(0,9) })).status, 400);
   assert.deepEqual(await results(), []);
+  const nextAttempt = completionClock(t);
   assert.deepEqual((await submit({ visit, answers })).body, { saved:true, score:7, total:10 });
   const expected = [{ topic:'1.1', activity:'shoot', score:7, total:10 }];
   assert.deepEqual(await results(), expected);
@@ -1194,6 +1203,7 @@ test('Shoot the answer marks only a full 1.1 round for the same enrolled student
   // Abandoning a later round must never clear the earlier completed mark.
   assert.equal((await submit({ visit, answers:answers.slice(0,9) })).status, 400);
   assert.deepEqual(await results(), expected);
+  nextAttempt();
   const noHits = answers.map(r => ({ ...r, shots:[] }));
   assert.equal((await submit({ visit, answers:noHits })).status, 200);
   assert.equal((await results())[0].score, 0);
@@ -1225,8 +1235,10 @@ test('Mix and Match validates the same pupil, complete game and markbook indepen
   const [a,b] = turns;
   const miss = [a[0],b[1]];
   const loss = { visit, answers:{board, turns:[turns[2],miss,[b[0],a[1]],...Array(5).fill(miss)]} };
+  const nextAttempt = completionClock(t);
   assert.deepEqual((await send(loss)).body, {saved:true,score:1,total:6});
   assert.deepEqual(await results(), [{topic:'1.1',activity:'mix-match',score:1,total:6}]);
+  nextAttempt();
   assert.deepEqual((await send(win)).body, {saved:true,score:6,total:6});
   assert.equal((await send(partial)).status,400);
   const expected = [{topic:'1.1',activity:'mix-match',score:6,total:6}];
@@ -1255,6 +1267,7 @@ test('Crossword saves checked grids and intentional partial results for the enro
   assert.equal((await send({visit,answers,score:8})).status,400);
   assert.equal((await send(partial)).status,400);
   assert.deepEqual(await results(),[]);
+  const nextAttempt = completionClock(t);
   assert.deepEqual((await send({visit,answers})).body,{saved:true,score:8,total:8});
   assert.equal((await send(partial)).status,400);
   assert.deepEqual(await results(),[{topic:'1.1',activity:'crossword',score:8,total:8}]);
@@ -1262,6 +1275,7 @@ test('Crossword saves checked grids and intentional partial results for the enro
   const letters = grid.cells.map((cell,i) =>
     grid.words.slice(0,3).some(word => word.squares.includes(i)) ? cell.letter : '.').join('');
   const early = {visit,answers:{id:0,letters,finishEarly:true}};
+  nextAttempt();
   assert.deepEqual((await send(early)).body,{saved:true,score:3,total:8});
   assert.equal((await send({visit,answers:{id:0,letters}})).status,400);
   assert.equal((await send({visit,answers:{...early.answers,score:8}})).status,400);
@@ -1269,6 +1283,7 @@ test('Crossword saves checked grids and intentional partial results for the enro
   assert.deepEqual(await results(),saved);
   assert.deepEqual((await call('/classes/markbook',{classId:group.id,unit:1},owner)).body.students[0].results,saved);
   const later = {visit,answers:{id:0,letters:'Z'.repeat(answers.letters.length)}};
+  nextAttempt();
   assert.deepEqual((await send(later)).body,{saved:true,score:0,total:8});
   const expected = [{topic:'1.1',activity:'crossword',score:0,total:8}];
   assert.deepEqual(await results(),expected);
@@ -1298,12 +1313,17 @@ test('Quiz submission grades each response, gives feedback and saves only the to
   assert.equal((await send({...data,score:10})).status,400);
   assert.equal((await send({...data,answers:answers.slice(1)})).status,400);
   assert.deepEqual(await get(),[]);
+  const nextAttempt = completionClock(t);
   const win = (await send(data)).body;
   assert.equal(win.score,10);
   assert.equal(win.saved,true);
   assert.deepEqual(await get(),[{topic:'1.1',activity:'quiz',score:10,total:10}]);
   answers[7].value = 'private response';
   answers[9].value = ['3','3'];
+  // An equal timestamp must not overwrite the earlier result.
+  assert.equal((await send(data)).body.saved,false);
+  assert.deepEqual(await get(),[{topic:'1.1',activity:'quiz',score:10,total:10}]);
+  nextAttempt();
   const next = (await send(data)).body;
   assert.equal(next.saved,true);
   assert.equal(next.score,8);
@@ -1334,12 +1354,14 @@ test('Wordsearch submissions use the current pupil and replace only that activit
   assert.equal((await send({...data,score:8})).status,400);
   assert.equal((await send({visit,answers:{seed,paths:[paths[0],paths[0]]}})).status,400);
   assert.deepEqual(await get(),[]);
+  const nextAttempt = completionClock(t);
   assert.deepEqual((await send(data)).body,{saved:true,score:8,total:8});
   assert.deepEqual(await get(),[{topic:'1.1',activity:'wordsearch',score:8,total:8}]);
   const {puzzle,crosswordAnswers} = await import('../assets/crossword-round.mjs');
   const g = puzzle(0);
   g.letters = g.cells.map(c=>c.letter);
   await call('/activities/crossword/complete',{visit,answers:crosswordAnswers(g)},player.cookie);
+  nextAttempt();
   assert.deepEqual((await send({visit,answers:{seed,paths:paths.slice(0,3)}})).body,{saved:true,score:3,total:8});
   const expected = [{topic:'1.1',activity:'crossword',score:8,total:8},{topic:'1.1',activity:'wordsearch',score:3,total:8}];
   const ordered = results => results.sort((a,b)=>a.activity.localeCompare(b.activity));
