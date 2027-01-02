@@ -35,6 +35,10 @@ export function accountMenu(anchor, signOut, goToAccount) {
   results.href = new URL('results.html', anchor.href).href;
   results.textContent = 'My results';
   results.hidden = true;
+  const messages = document.createElement('a');
+  messages.href = new URL('messages.html', anchor.href).href;
+  messages.textContent = 'Messages';
+  messages.hidden = true;
   const visits = document.createElement('a');
   visits.href = new URL('history.html', anchor.href).href;
   visits.textContent = 'Session history';
@@ -50,7 +54,7 @@ export function accountMenu(anchor, signOut, goToAccount) {
   const error = document.createElement('p');
   error.setAttribute('role', 'alert');
   error.hidden = true;
-  list.append(link, results, visits, revise, home, out, error);
+  list.append(link, results, messages, visits, revise, home, out, error);
   wrapper.append(anchor, trigger, list);
 
   function close() {
@@ -106,6 +110,7 @@ export function accountMenu(anchor, signOut, goToAccount) {
       anchor.hidden = !!user;
       trigger.hidden = !user;
       results.hidden = !user || !!user.teacher;
+      messages.hidden = !user?.teacher;
       link.href = new URL(user?.teacher ? 'dashboard.html' : 'account.html', anchor.href).href;
       link.textContent = user?.teacher ? 'Dashboard' : 'My account';
     }

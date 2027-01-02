@@ -1,5 +1,6 @@
 import { api } from './account-api.mjs?v=3';
 import { studentEditor } from './student-editor.mjs?v=2';
+import { teacherMessages } from './teacher-messages.mjs?v=1';
 
 const routes = window.CSRRoutes;
 const get = id => document.getElementById(id);
@@ -15,6 +16,7 @@ const formatCode = code => code.match(/.{1,4}/g).join('-');
 
 export function teacherDashboard({ run, feedback, logout }) {
   const editor = studentEditor({ run, feedback, loadMembers });
+  const inbox = teacherMessages();
   let view = 'dashboard';
   let groups = [];
   const dialog = get('class-dialog');
@@ -93,6 +95,7 @@ export function teacherDashboard({ run, feedback, logout }) {
   });
 
   function reset() {
+    inbox.reset();
     editor.close(false);
     closeChange(false);
     root.hidden = true;
@@ -211,7 +214,7 @@ export function teacherDashboard({ run, feedback, logout }) {
     view = next;
     const restore = focus ? {} : routes.privateView(location.hash);
     const selected = id || restore.group || picker.value;
-    let hash = '';
+    let hash = view === 'messages' && restore.script ? '#review/' + restore.script : '';
     if (view === 'students' && selected) {
       hash = '#class/' + selected;
       if (restore.pupil) hash += '/student/' + restore.pupil + '/' + restore.action;
@@ -228,7 +231,8 @@ export function teacherDashboard({ run, feedback, logout }) {
     }
     document.title = title.textContent + ' | CSRevision';
     get('classes-view').hidden = view !== 'classes';
-    get('dashboard-view').hidden = view === 'students';
+    get('dashboard-view').hidden = view !== 'classes' && view !== 'dashboard';
+    get('messages-view').hidden = view !== 'messages';
     get('students-view').hidden = view !== 'students';
     get('new-class').hidden = view !== 'dashboard';
     get('no-classes').hidden = get('no-register').hidden = true;
@@ -236,6 +240,8 @@ export function teacherDashboard({ run, feedback, logout }) {
     cards.replaceChildren();
     roster.replaceChildren();
     if (focus) title.focus();
+    inbox.enter(view === 'messages', restore.script);
+    if (view === 'messages') return;
     groups = (await api('/classes/cards', {})).classes;
     if (view !== 'students') {
       draw();
@@ -297,7 +303,7 @@ export function teacherDashboard({ run, feedback, logout }) {
       root.hidden = false;
       document.body.classList.add('show-teacher');
       const name = location.pathname.split('/').pop();
-      const next = name === 'classes.html' ? 'classes' : name === 'students.html' ? 'students' : 'dashboard';
+      const next = tabs.find(tab => name === tab.dataset.view + '.html')?.dataset.view || 'dashboard';
       await show(next, null, false);
     }
   };

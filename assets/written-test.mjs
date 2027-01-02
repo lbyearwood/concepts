@@ -4,6 +4,7 @@ import { onSessionChange } from './account-session.mjs?v=1';
 
 const dialog = document.getElementById('written-test');
 const routes = window.CSRRoutes;
+const launcher = document.querySelector('.test-launch');
 dialog.innerHTML = `
   <header class="wt-header">
     <h2 id="wt-title"><svg width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 32 32"><path d="M11 5H6v24h20V5h-5M11 3h10v5H11zM11 14h10M11 19h10M11 24h6"/></svg>1.1 Test</h2>
@@ -79,7 +80,7 @@ async function run(path,data,render) {
     if (error.message === 'test_changed' || error.message === 'forbidden') {
       active = null;
       show(node('h3','The test has changed'),node('p','Open the latest version to continue.'));
-      footer.append(button('Refresh',() => load()));
+      if (launcher) footer.append(button('Refresh',() => load()));
     } else {
       alert.textContent = 'No confirmation received. Check the connection and try again.';
       if (!footer.childElementCount) footer.append(button('Try again',() => run(path,data,render)));
@@ -218,7 +219,7 @@ function script(data) {
     row.append(problem(q,i,data.paper.length),response);
     view.append(row);
   }
-  footer.append(button('Class list',() => load(classId),'secondary'));
+  if (launcher) footer.append(button('Class list',() => load(classId),'secondary'));
   if (points) {
     footer.append(note('Marked · ' + points.flat().filter(Boolean).length + '/12'));
   } else {
@@ -227,6 +228,7 @@ function script(data) {
       approve.disabled = true;
       approve.textContent = 'Marking…';
       await run('approve',{id:data.id},result => {
+        if (!launcher) return run('script',{id:data.id},script);
         run('status',{classId},latest =>
           register(latest,'Sent ' + result.score + '/12 to ' + data.name + ' in Messages.'));
       });
@@ -393,5 +395,15 @@ dialog.addEventListener('cancel',e => { e.preventDefault(); closeTest(); });
 dialog.addEventListener('close',() => { if (!dialog.open) clear(); });
 window.addEventListener('pagehide',clear);
 onSessionChange(() => { clear(); dialog.close(); });
-const open = routes.dialog(dialog,'test',() => { dialog.showModal(); load(); });
-document.querySelector('.test-launch').addEventListener('click',open);
+if (launcher) {
+  const open = routes.dialog(dialog,'test',() => { dialog.showModal(); load(); });
+  launcher.addEventListener('click',open);
+}
+
+// Messages opens only the selected script. A review never approves marking.
+export function reviewSubmission(id) {
+  if (launcher || dialog.open) return;
+  dialog.showModal();
+  show(note('Opening submission…'));
+  run('script',{id},script);
+}

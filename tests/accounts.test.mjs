@@ -27,6 +27,7 @@ function fixture(t, beforeVerification) {
   sql.exec(readFileSync(new URL('../backend/migrations/0007_student_verification.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../backend/migrations/0008_wordsearch.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../backend/migrations/0009_written_tests.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../backend/migrations/0010_teacher_messages.sql', import.meta.url), 'utf8'));
   const sent = [];
   const pending = [];
   const ctx = { waitUntil: job => pending.push(job) };
@@ -1604,4 +1605,84 @@ test('missing AI, incomplete responses and the daily cap keep submissions pendin
   assert.equal((await teach('approve',{id})).body.score,4);
   assert.equal((await profile()).testMessages[0].score,4);
   assert.equal(sql.prepare("SELECT calls FROM test_ai_budget WHERE day=date('now')").get().calls,1);
+});
+
+test('teacher Messages shows each completed attempt once, only to its own class teacher',async t => {
+  const {call,teach,pupil,other,second,set,sql,classId} = await writtenClass(t);
+  const empty = {unread:0,messages:[]};
+  assert.equal((await call('/tests/messages',{})).status,401);
+  assert.equal((await pupil('messages')).status,403);
+  assert.equal((await teach('messages',{visit:'stale'})).status,401);
+  const inbox = async () => (await teach('messages')).body;
+  const count = async () => (await teach('messages',{summary:true})).body;
+  await set();
+  assert.deepEqual(await inbox(),empty);
+  async function complete(client,before) {
+    const {id} = (await client('status')).body.tests[0];
+    for (let position=0;position<4;position++) {
+      const key = {id,position,ticket:crypto.randomUUID()};
+      assert.equal((await client('open',key)).status,200);
+      assert.deepEqual(await count(),{unread:before});
+      const answer = {...key,answer:'private answer'};
+      assert.equal((await client('answer',answer)).status,200);
+      if (position===3) assert.equal((await client('answer',answer)).status,409);
+    }
+    return id;
+  }
+  const first = await complete(pupil,0);
+  const secondId = await complete(second,1);
+  assert.deepEqual(await count(),{unread:2});
+  const box = await inbox();
+  assert.equal(box.unread,2);
+  assert.equal(box.messages.length,2);
+  assert.ok(box.messages[0].submittedAt >= box.messages[1].submittedAt);
+  const item = box.messages.find(m=>m.id===first);
+  assert.deepEqual(item,{id:first,name:'Asha Stone',topic:'1.1',className:'Topic 1.1',
+    status:'submitted',submittedAt:item.submittedAt,unread:1});
+  assert.equal(typeof item.submittedAt,'number');
+  assert.deepEqual((await other('messages',{classId})).body,empty);
+  assert.equal((await other('script',{id:first})).status,403);
+  assert.deepEqual(await inbox(),box);
+  for (let n=0;n<2;n++) {
+    const review = (await teach('script',{id:first})).body;
+    assert.equal(review.paper[0].answer,'private answer');
+    assert.deepEqual(await count(),{unread:1});
+    assert.equal((await inbox()).messages.find(m=>m.id===first).unread,0);
+  }
+  assert.equal((await inbox()).messages.find(m=>m.id===secondId).unread,1);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM written_tests WHERE status='submitted'").get().n,2);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM test_ai_budget').get().n,0);
+  sql.prepare('UPDATE classes SET active=0 WHERE id=?').run(classId);
+  assert.deepEqual(await inbox(),empty);
+  assert.deepEqual(await count(),{unread:0});
+});
+
+test('a reissued test creates a separate alert and preserves its earlier marked script', async t => {
+  const {teach,pupil,set,classId} = await writtenClass(t);
+  await set();
+  const ids = [];
+  for (let sitting=0;sitting<2;sitting++) {
+    const {id} = (await pupil('status')).body.tests[0];
+    ids.push(id);
+    for (let position=0;position<4;position++) {
+      const key = {id,position,ticket:crypto.randomUUID()};
+      assert.equal((await pupil('open',key)).status,200);
+      assert.equal((await pupil('void',key)).status,200);
+      assert.equal((await pupil('answer',{...key,answer:''})).status,200);
+    }
+    assert.deepEqual((await teach('messages',{summary:true})).body,{unread:1});
+    if (!sitting) {
+      const {student} = (await teach('status',{classId})).body.students.find(row=>row.id===id);
+      assert.equal((await teach('approve',{id})).status,200);
+      assert.deepEqual((await teach('messages',{summary:true})).body,{unread:0});
+      assert.equal((await teach('assign',{classId,student,previous:id})).status,200);
+    }
+  }
+  assert.notEqual(ids[0],ids[1]);
+  const {messages} = (await teach('messages')).body;
+  assert.equal(messages.length,2);
+  assert.equal(messages.find(m=>m.id===ids[0]).status,'marked');
+  assert.equal(messages.find(m=>m.id===ids[1]).unread,1);
+  assert.equal((await teach('script',{id:ids[0]})).body.status,'marked');
+  assert.deepEqual((await teach('messages',{summary:true})).body,{unread:1});
 });

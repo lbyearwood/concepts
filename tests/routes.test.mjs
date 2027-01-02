@@ -239,3 +239,15 @@ test('first visits authorise immediately and load each activity only when reques
   assert.equal(requests[1].options.signal.aborted,true);
   assert.ok(next.location.reloaded);
 });
+
+test('a teacher message has a shareable review route whose script ID stays out of history', () => {
+  const id = '12345678-1234-1234-1234-123456789012';
+  const url = new URL('/messages.html#review/' + id,origin);
+  assert.ok(catalogue.pages.includes('/messages.html'));
+  assert.equal(routes.privateView(url.hash).script,id);
+  assert.equal(routes.diagnosticRoute(url),'/messages.html#review');
+  assert.equal(allowedRoute('/messages.html#review'),true);
+  assert.equal(allowedRoute('/messages.html#review/'+id),false);
+  assert.equal(allowedRoute('/account.html#review'),false);
+  assert.deepEqual(routes.privateView('#review/student@example.test'),{});
+});

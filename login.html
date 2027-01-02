@@ -7,21 +7,22 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.csrevision.org.uk; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; base-uri 'none'; object-src 'none'; form-action 'none'">
   <meta name="robots" content="noindex">
-  <script src="assets/routes.js?v=1"></script>
+  <script src="assets/routes.js?v=8"></script>
   <title>Sign in | CSRevision</title>
   <link rel="stylesheet" href="assets/colour-block.css?v=2">
   <link rel="stylesheet" href="assets/homepage.css?v=4">
   <link rel="stylesheet" href="assets/account-menu.css?v=1">
   <link rel="stylesheet" href="assets/login.css?v=7">
-  <link rel="stylesheet" href="assets/teacher.css?v=5">
+  <link rel="stylesheet" href="assets/teacher.css?v=6">
   <link rel="modulepreload" href="assets/account-api.mjs?v=3">
   <link rel="modulepreload" href="assets/account-api.mjs?v=5">
   <link rel="modulepreload" href="assets/challenge.mjs?v=2">
-  <link rel="modulepreload" href="assets/account-menu.mjs?v=5">
+  <link rel="modulepreload" href="assets/account-menu.mjs?v=6">
   <link rel="modulepreload" href="assets/account-session.mjs?v=1">
-  <link rel="modulepreload" href="assets/teacher.mjs?v=4">
+  <link rel="modulepreload" href="assets/teacher.mjs?v=5">
+  <link rel="modulepreload" href="assets/teacher-messages.mjs?v=1">
   <link rel="modulepreload" href="assets/student-editor.mjs?v=2">
-  <script type="module" src="assets/account.mjs?v=13"></script>
+  <script type="module" src="assets/account.mjs?v=14"></script>
 </head>
 <body class="theme-colour-block login-page">
   <a class="home-skip" href="#login-main">Skip to account</a>
@@ -136,6 +137,7 @@
         <a class="teacher-brand" href="index.html" aria-label="CSRevision home"><img src="assets/csrevision-logo.png" width="545" height="325" alt="CSR — csrevision"></a>
         <nav aria-label="Teacher navigation">
           <button data-view="dashboard" aria-current="page"><svg aria-hidden="true"><use href="assets/icons/teacher.svg#dashboard"></use></svg>Dashboard</button>
+          <button data-view="messages"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="1"/><path d="m3 6 9 7 9-7"/></svg>Messages</button>
           <button data-view="classes"><svg aria-hidden="true"><use href="assets/icons/teacher.svg#folder"></use></svg>Manage classes</button>
           <button data-view="students"><svg aria-hidden="true"><use href="assets/icons/teacher.svg#users"></use></svg>Manage students</button>
           <a class="markbook-link" href="courses/gcse-computer-science/1-1-variables-constants-data-types-casting.html#test"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H5v17h14V4h-3M8 2h8v5H8zM9 12h6M9 16h6"/></svg>1.1 Test</a>
@@ -151,10 +153,21 @@
         <div class="teacher-header">
           <h1 id="admin-title" tabindex="-1">Dashboard</h1>
           <button id="new-class" class="account-action" type="button"><span aria-hidden="true">+</span> Create class</button>
-          <div id="teacher-menu"></div>
+          <div id="teacher-menu">
+            <a id="message-bell" href="messages.html" aria-label="Messages" title="Messages">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 10a6.5 6.5 0 0 0-13 0c0 5-2.5 5-2.5 7h18c0-2-2.5-2-2.5-7Z"/><path d="M10 20a2.4 2.4 0 0 0 4 0M12 2v1.5"/></svg>
+              <span aria-hidden="true" hidden></span>
+            </a>
+            <span class="login-sr-only" id="bell-status" role="status"></span>
+          </div>
         </div>
         <p id="teacher-error" class="login-error" role="alert" tabindex="-1" hidden></p>
         <p id="teacher-status" class="teacher-status" role="status" tabindex="-1" hidden></p>
+        <section id="messages-view" aria-labelledby="submissions-title" hidden>
+          <h2 id="submissions-title">Completed tests</h2>
+          <p id="inbox-status" role="status"></p>
+          <ul id="submissions"></ul>
+        </section>
         <section id="classes-view" hidden>
           <form id="create-class" method="post" class="login-field">
             <label for="class-name">New class name</label>
@@ -243,6 +256,7 @@
         </form>
       </dialog>
     </section>
+    <dialog id="written-test" aria-labelledby="wt-title"></dialog>
     <template id="class-template">
       <article class="class-card">
         <h3></h3>

@@ -75,6 +75,7 @@ export const catalogue = {
     "/index.html",
     "/login.html",
     "/markbook.html",
+    "/messages.html",
     "/register.html",
     "/resend-verification.html",
     "/reset-password.html",

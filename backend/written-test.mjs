@@ -3,7 +3,7 @@ import { markPaper } from './test-marking.mjs';
 import { firstOpening, newPaper, prompt, rubric } from './test-1-1.mjs';
 
 export const testPaths = ['/tests/status','/tests/assign','/tests/open','/tests/answer',
-  '/tests/void','/tests/script','/tests/approve'];
+  '/tests/void','/tests/script','/tests/approve','/tests/messages'];
 const json = JSON.stringify;
 function requireState(ok) {
   if (!ok) throw new Problem(409, 'test_changed');
@@ -72,6 +72,25 @@ async function register(db, user, data, assigning) {
   return { teacher:true, groups, classId, students:students.map(({plan,...student}) => student) };
 }
 
+// The submission itself is the message. Retakes get a new id and a new alert.
+async function teacherMessages(db,user,summary) {
+  permitted(user.teacher);
+  if (summary) {
+    return db.prepare(`SELECT COUNT(*) AS unread FROM written_tests w
+      JOIN classes c ON c.id=w.class_id
+      WHERE c.owner_id=? AND c.active=1 AND w.status='submitted' AND w.teacher_read_at IS NULL`)
+      .bind(user.id).first();
+  }
+  const {results:messages} = await db.prepare(`
+    SELECT w.id, w.topic, w.submitted_at AS submittedAt, w.status,
+           w.status='submitted' AND w.teacher_read_at IS NULL AS unread,
+           u.first_name || ' ' || u.surname AS name, c.name AS className
+    FROM written_tests w JOIN classes c ON c.id=w.class_id JOIN users u ON u.id=w.user_id
+    WHERE c.owner_id=? AND c.active=1 AND w.status IN ('submitted','marked')
+    ORDER BY w.submitted_at DESC, w.id DESC`).bind(user.id).all();
+  return {unread:messages.filter(m => m.unread).length, messages};
+}
+
 async function teacherScript(env,user,path,data) {
   const db = env.DB;
   valid(typeof data.id === 'string');
@@ -107,6 +126,13 @@ async function teacherScript(env,user,path,data) {
         .bind(row.id,claim).run();
       throw error;
     }
+  }
+  // Viewing through either the class register or Messages acknowledges just this test.
+  if (row.status === 'submitted' && row.teacher_read_at === null) {
+    await db.prepare(`UPDATE written_tests SET teacher_read_at=?
+      WHERE id=? AND status='submitted' AND teacher_read_at IS NULL AND EXISTS (
+        SELECT 1 FROM classes WHERE id=written_tests.class_id AND owner_id=? AND active=1)`)
+      .bind(Date.now(),row.id,user.id).run();
   }
   return { id:row.id, name:row.name, status:row.status, paper, points:JSON.parse(row.awarded) };
 }
@@ -169,6 +195,7 @@ async function pupil(db,user,path,data) {
 
 export async function writtenTest(env,user,path,data) {
   const db = env.DB;
+  if (path === '/tests/messages') return teacherMessages(db,user,data.summary === true);
   if (path === '/tests/status') return user.teacher ? register(db,user,data,false) : pupil(db,user,path,data);
   if (path === '/tests/assign') {
     permitted(user.teacher);

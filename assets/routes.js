@@ -4,9 +4,10 @@
   // Private selections stay in fragments. The diagnostics endpoint receives only
   // the screen name, never the class or student IDs, arbitrary queries or anchors.
   const queryKeys = ['level', 'category', 'problem', 'view', 'step', 'line', 'check', 'unit', 'topic', 'activity'];
-  const screens = new Set(['slides', 'keywords', 'shoot-the-answer', 'mix-match', 'crossword', 'wordsearch', 'quiz', 'test', 'edit', 'delete', 'password', 'code', 'about', 'how-it-helps', 'your-revision']);
+  const screens = new Set(['slides', 'keywords', 'shoot-the-answer', 'mix-match', 'crossword', 'wordsearch', 'quiz', 'test', 'review', 'edit', 'delete', 'password', 'code', 'about', 'how-it-helps', 'your-revision']);
   const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/;
   function privateView(hash) {
+    if (hash.startsWith('#review/') && uuid.test(hash.slice(8))) return { script:hash.slice(8), action:'review' };
     const [, group, type, pupil, action] = hash.split('/');
     if (!hash.startsWith('#class/') || !uuid.test(group)) return {};
     if (type === 'student' && uuid.test(pupil) && ['edit', 'password', 'delete'].includes(action)) {

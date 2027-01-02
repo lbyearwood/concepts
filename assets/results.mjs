@@ -1,4 +1,4 @@
-import { pageAccount } from './account-menu.mjs?v=5';
+import { pageAccount } from './account-menu.mjs?v=6';
 import { onSessionChange } from './account-session.mjs?v=1';
 import { api } from './account-api.mjs?v=3';
 import { activities, AVG, COUNT, topicScores, result, band } from './markbook-results.mjs?v=3';

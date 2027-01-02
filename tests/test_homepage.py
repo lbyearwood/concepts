@@ -93,9 +93,9 @@ class HomepageTests(unittest.TestCase):
         self.assertNotIn('Start revising', account)
         tags = Tags(account).tags
         self.assertEqual([a['data-view'] for t, a in tags if t == 'button' and 'data-view' in a],
-                         ['dashboard', 'classes', 'students'])
+                         ['dashboard', 'messages', 'classes', 'students'])
         self.assertIn('hidden', next(a for _, a in tags if a.get('id') == 'teacher-panel'))
-        for name in ['teacher-menu', 'class-cards', 'class-picker', 'class-members']:
+        for name in ['teacher-menu', 'message-bell', 'messages-view', 'submissions', 'class-cards', 'class-picker', 'class-members']:
             self.assertEqual(sum(a.get('id') == name for _, a in tags), 1)
 
     def test_account_pages_preload_their_actual_module_dependencies(self):

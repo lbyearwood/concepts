@@ -24,6 +24,7 @@ const features = new Set([
 const pages = new Set(catalogue.pages);
 const screens = {
   '/index.html': ['about', 'how-it-helps', 'your-revision'],
+  '/messages.html': ['review'],
   '/classes.html': ['edit', 'delete', 'code'],
   '/students.html': ['edit', 'delete', 'password']
 };

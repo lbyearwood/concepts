@@ -196,6 +196,21 @@ makes that question worth zero. A fresh document cannot reuse the old
 question ticket. These signals can also result from minimising the browser.
 They do not establish intent. The teacher sees flags on refreshing the list.
 
+[Messages](https://csrevision.org.uk/messages.html) is available in teacher navigation
+and the account menu. On the teacher dashboard, class screens and Messages, the
+bell turns red and counts unread completed tests. These screens check on entry,
+when the tab becomes visible and every 30 seconds while visible outside a review.
+Other teacher screens request just the count. The inbox lists the newest
+submissions first. Ready and in-progress attempts stay out of the list.
+
+The Worker checks the current visit and the owner of each active class.
+The list contains the name, class, topic, submission time, review ID and status.
+A review address uses `messages.html#review/<attempt-id>`. Session history receives
+only the screen name. Opening the script from Messages or the class register
+sets `teacher_read_at` on that submission. Opening the list alone leaves the
+count unchanged. Each retake is a separate message. Marked papers remain
+available and never count as unread. Removing membership removes its messages.
+
 **Review** opens the answers. **Approve AI marking** makes one Workers AI
 request for the non-void questions using the AI binding, the questions,
 their criteria and written answers. Account identifiers and class details
@@ -204,7 +219,7 @@ the teacher and completion state and stores the returned points. The total
 goes directly to Messages, My results and the assigning class markbook.
 The last mark stays during a retake. Deleting membership removes its scripts.
 
-Apply migration 0009 and bind AI before deployment. The site reserves up
+Apply migrations through 0010 and bind AI before deployment. The site reserves up
 to 35 requests and 8,500 estimated Neurons per UTC day across teachers.
 Failed calls count. Verify the [model rates](https://developers.cloudflare.com/workers-ai/platform/pricing/)
 when changing the model or token limits. Other uses of the Cloudflare account
@@ -391,7 +406,7 @@ and preview URLs disabled. No changes to the main or www records are needed.
 
 Keep `TURNSTILE_SECRET` encrypted in the Worker, matched to the public widget
 in `assets/challenge.mjs` for `csrevision.org.uk`. The `EMAIL` binding is restricted
-to the configured sender. Apply migrations through 0009 before deploying the Worker.
+to the configured sender. Apply migrations through 0010 before deploying the Worker.
 Confirm its five-minute cleanup schedule. Verify `GET /health`, the
 unauthenticated session and rejection of unauthenticated changes, including
 `/students/save` and `/students/delete`, over HTTPS. Publish the matching client by the

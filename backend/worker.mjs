@@ -63,7 +63,7 @@ async function handle(request, env, path, ctx) {
       env.ACCOUNT_PEPPER.length < 43) throw new Problem(503, 'unavailable');
   if (path === '/health') {
     if (!env.AI?.run || !env.TURNSTILE_SECRET || !env.EMAIL?.send || !/^[a-f0-9]{64}$/.test(env.CLASS_CODE_KEY || '')) throw new Problem(503, 'unavailable');
-    await env.DB.prepare('SELECT p.freeze_at, l.expires_at, a1.locked_until, pr.expires_at, rb.day, u.id, c.code_box, u.login_salt, u.student_version, s.visit_id FROM users u ' +
+    await env.DB.prepare('SELECT wt.teacher_read_at, p.freeze_at, l.expires_at, a1.locked_until, pr.expires_at, rb.day, u.id, c.code_box, u.login_salt, u.student_version, s.visit_id FROM users u ' +
       'LEFT JOIN pending_verification p ON 0 LEFT JOIN verification_links l ON 0 ' +
       'LEFT JOIN signin_attempts a1 ON 0 LEFT JOIN password_resets pr ON 0 LEFT JOIN reset_budget rb ON 0 ' +
       'LEFT JOIN student_managers a ON a.user_id = u.id JOIN sessions s ON s.user_id = u.id ' +

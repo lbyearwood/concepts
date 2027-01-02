@@ -2,15 +2,15 @@ import { api, newPassword, signInKeys } from './account-api.mjs?v=5';
 import { challengeControl } from './challenge.mjs?v=2';
 
 import { onSessionChange, sessionChanged } from './account-session.mjs?v=1';
-import { accountMenu } from './account-menu.mjs?v=5';
-import { teacherDashboard } from './teacher.mjs?v=4';
+import { accountMenu } from './account-menu.mjs?v=6';
+import { teacherDashboard } from './teacher.mjs?v=5';
 
 const routes = window.CSRRoutes;
 // Only return to a local revision path. Never use a complete external URL.
 const requested = new URLSearchParams(location.search).get('next') || '';
 const returnTo = /^\/(?:courses|concepts)\/[a-z0-9/-]+\.html(?:\?[a-z0-9=&-]+)?(?:#[a-z0-9-]+)?$/.test(requested)
   ? requested : null;
-const protectedPage = () => /\/(account|dashboard|classes|students)\.html$/.test(location.pathname);
+const protectedPage = () => /\/(account|dashboard|classes|students|messages)\.html$/.test(location.pathname);
 const get = id => document.getElementById(id);
 const form = get('login-form');
 const panel = document.querySelector('.login-layout');
