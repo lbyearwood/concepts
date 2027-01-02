@@ -1,4 +1,5 @@
 import { catalogue } from './routes.generated.mjs';
+import { gradeQuiz } from './quiz-1-1.mjs';
 import { gradeWordsearch, WORDSEARCH_TOPIC } from '../assets/wordsearch-round.mjs';
 import { gradeCrossword, CROSSWORD_TOPIC } from '../assets/crossword-round.mjs';
 import { gradeMatch, MATCH_TOPIC } from '../assets/match-round.mjs';
@@ -13,6 +14,7 @@ const revisionPages = new Set(catalogue.pages.filter(path => /^\/(courses|concep
 const challenges = new Map([['/login', 'login'], ['/register', 'register'], ['/password/forgot', 'recovery'],
   ['/email/request', 'verification']]);
 const games = new Map([
+  ['/activities/quiz/complete', { activity:'quiz', topic:'1.1', grade:gradeQuiz }],
   ['/activities/shoot/complete', { activity:'shoot', topic:TOPIC, grade:gradeRound }],
   ['/activities/mix-match/complete', { activity:'mix-match', topic:MATCH_TOPIC, grade:gradeMatch }],
   ['/activities/wordsearch/complete', { activity:'wordsearch', topic:WORDSEARCH_TOPIC, grade:gradeWordsearch }],
@@ -109,14 +111,15 @@ async function handle(request, env, path, ctx) {
   if (game) {
     // A tab must never submit a completed round to a different signed-in pupil.
     if (!user.visitId || data.visit !== user.visitId) throw new Problem(401, 'signed_out');
-    if (user.teacher) return { body: { saved: false } };
     const { activity, topic, grade } = game;
+    if (user.teacher && activity !== 'quiz') return { body: { saved: false } };
     await limit(env.ACCOUNT_LIMIT, activity + ':' + user.id);
     const result = grade(data.answers);
     if (!result || Object.keys(data).some(key => !['visit', 'answers'].includes(key)))
       throw new Problem(400, 'invalid_request');
+    if (user.teacher) return { body: { ...result, saved:false } };
     const saved = await saveActivityResult(env.DB, user.id, {
-      topic, activity, ...result, completedAt: Date.now()
+      topic, activity, score:result.score, total:result.total, completedAt: Date.now()
     });
     return { body: { ...result, saved: (saved.meta ?? saved).changes > 0 } };
   }

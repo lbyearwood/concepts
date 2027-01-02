@@ -183,6 +183,19 @@ maximum. Class averages give each scored student equal weight. Only
 displayed percentages are rounded, including for the red (0–50), amber
 (51–79) and green (80–100) bands.
 
+**Quiz** on [topic 1.1](https://csrevision.org.uk/courses/gcse-computer-science/1-1-variables-constants-data-types-casting.html#quiz)
+draws one question from each of ten pairs. Teachers can try it without a
+student score. There is no teacher setup or live AI service. The protected
+lesson contains prompts and controls. The Worker holds the answer key.
+Students can revisit answers until they select **Submit quiz**. Closing an
+unfinished attempt leaves the last mark intact.
+
+The Worker checks the current visit and all ten answers at
+`/activities/quiz/complete`. Each question earns one mark. A question with
+several parts needs all parts correct. The response includes an explanation
+for each question. Only the latest total and completion time go into the
+existing Quiz result for each active class. Test remains separate.
+
 **Shoot the answer** on topic 1.1 draws two random questions from each of five
 sets. The first question and the instructions stay visible until the learner
 presses Start. The same question then opens for play without a timed delay.
@@ -193,7 +206,6 @@ whistle marks the correct bird’s final escape. Feedback stays visible for
 four seconds, with a beep for each of 3, 2 and 1 before the next question.
 Mute silences all cues. Pause freezes the flights, clouds and countdown.
 The last result stays visible until replay or close.
-Wordsearch is a placeholder and has no score.
 
 Closing early discards the round and leaves the last saved mark untouched.
 Only a finished round posts its question IDs and shot choices to

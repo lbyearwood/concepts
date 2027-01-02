@@ -1274,6 +1274,46 @@ test('Crossword saves checked grids and intentional partial results for the enro
   assert.deepEqual((await call('/classes/markbook',{classId:group.id,unit:1},owner)).body.students[0].results,expected);
 });
 
+test('Quiz submission grades each response, gives feedback and saves only the total against active classes', async t => {
+  const {call,teacher} = fixture(t);
+  const owner = await teacher();
+  const group = (await call('/classes',{name:'Quiz pilot'},owner)).body;
+  const player = await call('/register',post);
+  const visitId = async cookie => (await call('/session',null,cookie)).headers.get('X-CSR-Visit');
+  const {quizPrompts} = await import('../backend/quiz-1-1.mjs');
+  const values = ['Length of the match','False',['team_score','team2'],['Real','Integer','Boolean'],
+    'int','24',6,'B04','print(int(age) + 1)',['3','5']];
+  const answers = quizPrompts.map(([q],i) => ({id:q.id,value:values[i]}));
+  const data = {visit:await visitId(player.cookie),answers};
+  const send = (payload,cookie=player.cookie) => call('/activities/quiz/complete',payload,cookie);
+  const get = async () => (await call('/students/results',null,player.cookie)).body.results;
+  assert.equal((await send(data,'')).status,401);
+  const practice = await send({...data,visit:await visitId(owner)},owner);
+  assert.equal(practice.body.score,10);
+  assert.equal(practice.body.saved,false);
+  assert.equal((await send(data)).body.saved,false);
+  await call('/classes/join',{code:group.code},player.cookie);
+  assert.equal((await send({...data,visit:'stale'})).status,401);
+  assert.equal((await send({...data,score:10})).status,400);
+  assert.equal((await send({...data,answers:answers.slice(1)})).status,400);
+  assert.deepEqual(await get(),[]);
+  const win = (await send(data)).body;
+  assert.equal(win.score,10);
+  assert.equal(win.saved,true);
+  assert.deepEqual(await get(),[{topic:'1.1',activity:'quiz',score:10,total:10}]);
+  answers[7].value = 'private response';
+  answers[9].value = ['3','3'];
+  const next = (await send(data)).body;
+  assert.equal(next.saved,true);
+  assert.equal(next.score,8);
+  assert.equal(next.review[7].correct,false);
+  assert.equal(next.review[7].solution,'B04');
+  assert.doesNotMatch(JSON.stringify(next),/private response/);
+  const expected = [{topic:'1.1',activity:'quiz',score:8,total:10}];
+  assert.deepEqual(await get(),expected);
+  assert.deepEqual((await call('/classes/markbook',{classId:group.id,unit:1},owner)).body.students[0].results,expected);
+});
+
 test('Wordsearch submissions use the current pupil and replace only that activity in both views', async t => {
   const {call,teacher} = fixture(t);
   const owner = await teacher();

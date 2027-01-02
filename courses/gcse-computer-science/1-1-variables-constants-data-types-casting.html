@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="GCSE Computer Science topic 1.1: variables, constants, data types and casting.">
-  <script src="../../assets/routes.js?v=4"></script>
+  <script src="../../assets/routes.js?v=6"></script>
   <title>1.1 Variables, constants, data types and casting | CSRevision</title>
   <link rel="stylesheet" href="../../assets/sidebar.css?v=responsive-2">
   <link rel="stylesheet" href="../../assets/colour-block.css?v=2">
@@ -26,6 +26,8 @@
   <script type="module" src="../../assets/crossword-game.mjs?v=3"></script>
   <link rel="stylesheet" href="../../assets/wordsearch-game.css?v=1">
   <script type="module" src="../../assets/wordsearch-game.mjs?v=1"></script>
+  <link rel="stylesheet" href="../../assets/quiz-game.css?v=1">
+  <script type="module" src="../../assets/quiz-game.mjs?v=1"></script>
 </head>
 <body class="has-sidebar theme-colour-block concept-demo course-topic-page">
   <a class="skip-link" href="#main-content">Skip to content</a>
@@ -191,10 +193,10 @@
           <span class="activity-card-title">Slides</span>
           <span class="activity-card-description">Review the lesson.</span>
         </button>
-        <button class="activity-card activity-lime" disabled type="button">
-          <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="16" r="3"/><circle cx="6" cy="25" r="3"/><path d="M14 7h14M14 16h5M14 25h14m-6-10 2 2 5-6"/></svg><span class="activity-soon">Coming soon</span></span>
+        <button class="quiz-launch activity-card activity-lime" aria-label="Quiz" aria-haspopup="dialog" aria-controls="quiz-game" type="button">
+          <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="16" r="3"/><circle cx="6" cy="25" r="3"/><path d="M14 7h14M14 16h5M14 25h14m-6-10 2 2 5-6"/></svg><span class="activity-ready" aria-hidden="true">Open <span>↗</span></span></span>
           <span class="activity-card-title">Quiz</span>
-          <span class="activity-card-description">Choose the correct answer.</span>
+          <span class="activity-card-description">Try 10 mixed questions.</span>
         </button>
         <button class="activity-card activity-teal" disabled type="button">
           <span class="activity-card-top"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M11 5H6v24h20V5h-5M11 3h10v5H11zM11 14h10M11 19h10M11 24h6"/></svg><span class="activity-soon">Coming soon</span></span>
@@ -251,5 +253,6 @@
   <dialog id="match-game" aria-labelledby="match-title"></dialog>
   <dialog id="crossword-game" aria-labelledby="crossword-title"></dialog>
   <dialog id="wordsearch-game" aria-labelledby="wordsearch-title"></dialog>
+  <dialog id="quiz-game" aria-labelledby="quiz-title"></dialog>
 </body>
 </html>

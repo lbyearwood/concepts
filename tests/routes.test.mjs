@@ -18,12 +18,13 @@ test('public shells hold no lesson body or answer bank and keep the correct scri
   for (const path of pages) {
     const source = read(path.slice(1));
     const entry = shell(source), revision = lesson(path, source);
-    assert.doesNotMatch(entry, /data-lesson-src|docs\.google|id="problem-data"|tutorial-guide-data|<aside|<dialog|shoot-bank|match-bank|crossword-bank|wordsearch-bank|<iframe/);
+    assert.doesNotMatch(entry, /data-lesson-src|docs\.google|id="problem-data"|tutorial-guide-data|<aside|<dialog|shoot-bank|match-bank|crossword-bank|wordsearch-bank|quiz-prompts|<iframe/);
     assert.match(entry, /assets\/revision\.mjs/);
     const scripts = [...source.matchAll(/<script [^>]*src="([^"]+)"/g)].map(m => m[1].split('?')[0]).slice(1);
     assert.deepEqual([...entry.matchAll(/<link data-start .+?href="([^"]+)"/g)].map(m => m[1].split('?')[0]), scripts);
     assert.match(revision, /class="revision-account"/);
     if (catalogue.shoot.includes(path)) assert.match(revision, /id="shoot-bank"/);
+    assert.equal(revision.includes('id="quiz-prompts"'), catalogue.quiz.includes(path));
     if (catalogue.wordsearch.includes(path)) assert.match(revision, /id="wordsearch-bank"/);
     else assert.doesNotMatch(revision, /id="wordsearch-bank"/);
     if (catalogue.crossword.includes(path)) assert.match(revision, /id="crossword-bank"/);
@@ -53,6 +54,12 @@ test('every published screen and catalogue dialog loads the router and has an al
   for (const path of catalogue.lessons) check(path + '#slides');
   assert.equal(catalogue.shoot.length, 1);
   assert.deepEqual(catalogue.match, catalogue.shoot);
+  assert.deepEqual(catalogue.quiz, catalogue.shoot);
+  const quiz = catalogue.quiz[0] + '#quiz';
+  assert.equal(routes.diagnosticRoute(new URL(quiz, origin)), quiz);
+  check(quiz);
+  check('/markbook.html?unit=1&activity=quiz');
+  assert.equal(allowedRoute(catalogue.lessons.find(p => p !== catalogue.quiz[0]) + '#quiz'), false);
   assert.deepEqual(catalogue.wordsearch, catalogue.shoot);
   const wordsearch = catalogue.wordsearch[0] + '#wordsearch';
   assert.equal(routes.diagnosticRoute(new URL(wordsearch, origin)), wordsearch);
@@ -114,7 +121,7 @@ test('navigation replays modal state, reports safe codes once per screen, and st
     fetch: async (url, opts) => { sent.push(JSON.parse(opts.body)); }
   });
   const router = window.CSRRoutes;
-  const dialog = { open: false, addEventListener: (event, fn) => { handlers[event] = fn; },
+  const dialog = { open: false, isConnected: true, addEventListener: (event, fn) => { handlers[event] = fn; },
     close() { this.open = false; handlers.close(); } };
   const open = router.dialog(dialog, 'keywords', () => { dialog.open = true; });
   router.identify('a'.repeat(32));
@@ -138,4 +145,15 @@ test('navigation replays modal state, reports safe codes once per screen, and st
   router.identify(null);
   open();
   assert.equal(sent.length, count);
+
+  // A second tab signs out. Removing the lesson and closing its dialog
+  // must not cancel the session reload by traversing local history.
+  dialog.isConnected = false;
+  dialog.close();
+  assert.equal(location.hash, '#keywords');
+  handlers.popstate();
+  assert.equal(dialog.open, false);
+  location.hash = '';
+  open();
+  assert.equal(location.hash, '');
 });

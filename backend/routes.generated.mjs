@@ -156,6 +156,9 @@ export const catalogue = {
   "wordsearch": [
     "/courses/gcse-computer-science/1-1-variables-constants-data-types-casting.html"
   ],
+  "quiz": [
+    "/courses/gcse-computer-science/1-1-variables-constants-data-types-casting.html"
+  ],
   "keywords": [
     "/concepts/algorithms/linear-search.html",
     "/concepts/memory-management/virtual-memory.html",

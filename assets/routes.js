@@ -4,7 +4,7 @@
   // Private selections stay in fragments. The diagnostics endpoint receives only
   // the screen name, never the class or student IDs, arbitrary queries or anchors.
   const queryKeys = ['level', 'category', 'problem', 'view', 'step', 'line', 'check', 'unit', 'topic', 'activity'];
-  const screens = new Set(['slides', 'keywords', 'shoot-the-answer', 'mix-match', 'crossword', 'wordsearch', 'edit', 'delete', 'password', 'code', 'about', 'how-it-helps', 'your-revision']);
+  const screens = new Set(['slides', 'keywords', 'shoot-the-answer', 'mix-match', 'crossword', 'wordsearch', 'quiz', 'edit', 'delete', 'password', 'code', 'about', 'how-it-helps', 'your-revision']);
   const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/;
   function privateView(hash) {
     const [, group, type, pupil, action] = hash.split('/');
@@ -109,18 +109,21 @@
   function dialog(element, name, open, close = () => element.close()) {
     const hash = '#' + name;
     function sync(url) {
+      // Signing out removes the private page before the session reload.
+      // A detached dialog must neither reopen nor change the return address.
+      if (!element.isConnected) return;
       if (url.hash === hash && !element.open) open();
       else if (url.hash !== hash && element.open) close();
     }
     listeners.add(sync);
     element.addEventListener('close', () => {
-      if (element.open || location.hash !== hash) return;
+      if (!element.isConnected || element.open || location.hash !== hash) return;
       if (history.state?.overlay === name) history.back();
       else write(location.pathname + location.search, true);
     });
     sync(read());
     return () => {
-      if (element.open) return;
+      if (!element.isConnected || element.open) return;
       write(hash, false, { overlay: name });
       open();
     };

@@ -8,6 +8,7 @@ import { sets } from '../assets/shoot-bank.mjs';
 import { pairs } from '../assets/match-bank.mjs';
 import { clues, grids } from '../assets/crossword-bank.mjs';
 import { entries } from '../assets/wordsearch-bank.mjs';
+import { quizPrompts } from '../backend/quiz-1-1.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = file => readFile(join(root, file), 'utf8');
@@ -26,7 +27,7 @@ export function shell(html) {
     '<!doctype html>', '<html lang="en-GB"><head>', '<meta charset="UTF-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="robots" content="noindex">', '<title>CSRevision</title>',
-    '<script src="/assets/routes.js?v=5"></script>', ...links,
+    '<script src="/assets/routes.js?v=6"></script>', ...links,
     '<script type="module" src="/assets/revision.mjs?v=2"></script>',
     '</head><body><main style="margin:3rem auto;max-width:36rem;padding:1rem;font:1.125rem/1.5 Arial,sans-serif">',
     '<p role="status">Checking sign-in…</p>',
@@ -42,7 +43,8 @@ export function lesson(path, html) {
   const banks = (catalogue.shoot.includes(path) ? bank('shoot-bank', sets) : '') +
     (catalogue.match.includes(path) ? bank('match-bank', pairs) : '') +
     (catalogue.crossword.includes(path) ? bank('crossword-bank', { clues, grids }) : '') +
-    (catalogue.wordsearch.includes(path) ? bank('wordsearch-bank', entries) : '');
+    (catalogue.wordsearch.includes(path) ? bank('wordsearch-bank', entries) : '') +
+    (catalogue.quiz.includes(path) ? bank('quiz-prompts', quizPrompts) : '');
   return html.replace('</body>', () => banks + '</body>');
 }
 

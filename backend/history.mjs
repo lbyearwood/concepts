@@ -15,7 +15,7 @@ const failureCodes = new Set([
 ]);
 const features = new Set([
   'page', 'script', 'style', 'image', 'slides', 'tutorial', 'course', 'clipboard', 'account',
-  '/activities/shoot/complete', '/activities/mix-match/complete', '/activities/crossword/complete', '/activities/wordsearch/complete', '/history/list', '/session', '/logout', '/login', '/login/salt', '/register', '/email/request', '/email/verify', '/password/forgot', '/password/reset', '/classes', '/classes/join',
+  '/activities/shoot/complete', '/activities/mix-match/complete', '/activities/crossword/complete', '/activities/wordsearch/complete', '/activities/quiz/complete', '/history/list', '/session', '/logout', '/login', '/login/salt', '/register', '/email/request', '/email/verify', '/password/forgot', '/password/reset', '/classes', '/classes/join',
   '/classes/cards', '/classes/code', '/classes/add', '/classes/members', '/classes/markbook',
   '/classes/rename', '/classes/delete', '/students/save', '/students/delete', '/students/results'
 ]);
@@ -42,6 +42,7 @@ export function allowedRoute(value) {
     if (name === 'mix-match') return catalogue.match.includes(pathname);
     if (name === 'crossword') return catalogue.crossword.includes(pathname);
     if (name === 'wordsearch') return catalogue.wordsearch.includes(pathname);
+    if (name === 'quiz') return catalogue.quiz.includes(pathname);
     if (name === 'keywords') return catalogue.keywords.includes(pathname);
     return screens[pathname]?.includes(name) === true;
   }
